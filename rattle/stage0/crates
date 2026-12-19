@@ -1,0 +1,2 @@
+core core/lib.rt
+wonderbit ../src/main.rt core

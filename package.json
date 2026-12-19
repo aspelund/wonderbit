@@ -1,0 +1,14 @@
+{
+  "name": "wonderbit",
+  "private": true,
+  "description": "A programmable 8-bit fantasy console with a Lean reference implementation",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "lake build && node --test tests/*.test.mjs",
+    "verify": "./check.sh"
+  },
+  "dependencies": {
+    "ws": "8.23.4"
+  }
+}

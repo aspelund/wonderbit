@@ -1,0 +1,15 @@
+Darwin arm64
+Apple M5
+v22.22.2
+rustc 1.94.1 (e408947bf 2026-03-25)
+9daa113a6395b9ca56ab0139dc175ef359260d1f77286e664d7f9eca24022d95  rattle/out/wonderbit-rattle
+Matched 1842 packets, 24,319,926 reply bytes (seed 1511464995).
+Lean (n=1920) median 0.4900 ms, p95 0.5825 ms
+./rattle/run.sh (n=1920) median 0.5355 ms, p95 0.7467 ms
+Lean (batches of 16) 1870 frames/s
+./rattle/run.sh (batches of 16) 2311 frames/s
+Matched 1842 packets, 24,319,926 reply bytes (seed 1511464995).
+Lean (n=1920) median 0.4897 ms, p95 0.5748 ms
+./rattle/out/wonderbit-rust (n=1920) median 0.0126 ms, p95 0.0174 ms
+Lean (batches of 16) 2047 frames/s
+./rattle/out/wonderbit-rust (batches of 16) 125449 frames/s

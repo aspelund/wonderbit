@@ -1,0 +1,23 @@
+WonderBit frame round trips on Apple M5, December 19, 2026
+The same engine.rt was compiled for all three tests. Each run compares all replies with Lean before timing the two processes separately.
+Mac ARM64 Rust compiler rustc 1.94.1 (e408947bf 2026-03-25)
+Linux x86-64 Rust compiler rustc 1.99.0-nightly (d453bdd8f 2026-08-14)
+Both Rust builds used rustc -O -C overflow-checks=yes -D warnings mac.rs
+The translated Rust executable uses the same desktop.mjs transport and Linux x86-64 container configuration as stage0 Rattle. Each uses its own stream adapter.
+Measurements include process I/O. Browser and HTTP time are excluded. Compare.mjs uses 1,920 single-frame requests per engine, then independent requests in batches of 16.
+
+Matched 1842 packets, 24,319,926 reply bytes (seed 1511464995).
+Lean (n=1920) median 0.4810 ms, p95 0.5924 ms
+./rattle/out/translated-rust.sh (n=1920) median 0.1743 ms, p95 0.2979 ms
+Lean (batches of 16) 2133 frames/s
+./rattle/out/translated-rust.sh (batches of 16) 19286 frames/s
+Matched 1842 packets, 24,319,926 reply bytes (seed 1511464995).
+Lean (n=1920) median 0.4787 ms, p95 0.5702 ms
+./rattle/run.sh (n=1920) median 0.5279 ms, p95 0.6684 ms
+Lean (batches of 16) 2090 frames/s
+./rattle/run.sh (batches of 16) 2346 frames/s
+Matched 1842 packets, 24,319,926 reply bytes (seed 1511464995).
+Lean (n=1920) median 0.4806 ms, p95 0.5693 ms
+./rattle/out/wonderbit-rust (n=1920) median 0.0124 ms, p95 0.0178 ms
+Lean (batches of 16) 2045 frames/s
+./rattle/out/wonderbit-rust (batches of 16) 129890 frames/s

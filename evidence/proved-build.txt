@@ -1,0 +1,49 @@
+WonderBit Rattle build, 2026-12-19
+
+Compiler source revision 3237c1496bb7566637d2bacf51c67d8c984d4e56
+Community bootstrap binary SHA-256
+f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0
+
+Ubuntu 24.04, Bazel 9.3.1, x86-64 compiler under Rosetta
+6 virtual CPUs, 13 GiB RAM. One Bazel job, multiple AnTT threads.
+The first build checked the logic and libraries locally in 598.833 s.
+Later builds reused the unchanged library results and checked the stream
+return contract and final runtime settings. No foreign functions were linked.
+
+Selected output from the final Bazel build
+INFO: From Checking the verdict of //wonderbit:wonderbit:
+note: this verdict is for `--stack-size 8388608 --table-space 16777216`, and the program may abort where it needs more
+INFO: Build completed successfully, 4 total actions
+
+The published 92,640-byte Linux executable matched wonderbit.verdict exactly.
+The SHA-256 of wonderbit.theorem was
+5a2b72ccdb6acf6f22a1130713ff5348a25b6fda49a4b1da3c69dbeffbbf5d98
+
+Manifest relative to rattle/
+19be32f0ae190e40f3c3b04120993474ebdcec68657ec79cf8e91e13e01cfdd4  proved/BUILD.bazel
+0d49e4719a369694159c333d660887c5e5a4b0d4a30425000f47e098d1e15e25  proved/main.rt
+dc999155922e47d2cfca5e9927e956d4fb01bfdf6cc407102f9a4c6a1eceff8f  proved/stream.rt
+dbd0aa166e38a9d4c31f4600086bd16d594f15d86bb40b1a0ab21f909f0ede4f  proved/build.sh
+24e82b583806c68ea74ac941ecfc520565b0177c4fa8bf7edc2d8073eaa7659f  proved/proofs/Lib.antt
+c764157ed0a704f687827e1531d3c99697008500332979e81d9b33b4d7a6b0f1  src/engine.rt
+7eb46266a9169cdf03e69b90e318cf8c3b84366aa5f2e3a54e82916befd44711  out/proved/wonderbit
+
+Negative control on the return contract, before adjusting table space
+Changed the write error branch of a temporary copy from return 3 to return 4.
+error: `stream-run` has goals that its tactic doesn't prove
+    goal returns-in-Err-2, line 29 : ⟦(result ≡ 0) ⊎ ((result ≡ 2) ⊎ (result ≡ 3))⟧ where result = 4
+ERROR: Build did NOT complete successfully
+
+Linux executable and Mac player tests
+Stream checks passed for clean EOF, short requests, consecutive frames and write failure.
+Matched 1842 packets, 24,319,926 reply bytes (seed 1511464995).
+Lean (n=1920) median 0.4856 ms, p95 0.5641 ms
+./rattle/proved/run.sh (n=1920) median 0.1363 ms, p95 0.2371 ms
+Lean (batches of 16) 2111 frames/s
+./rattle/proved/run.sh (batches of 16) 17616 frames/s
+
+The round-trip measurements include process I/O and, for Rattle, Docker
+Desktop and x86 translation. They exclude presentation and the network.
+Chrome browser suite passed in proved mode with per-frame Lean comparisons.
+Latency test with 30 ms added in each direction
+WonderBit · Rattle ✓ + Lean 60.2 frames/s WebSocket · 66 ms round trip

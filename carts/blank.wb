@@ -1,0 +1,7 @@
+.name Blank cartridge
+.help Open Source and edit this cartridge, or start voice and describe a game.
+
+; Your first instruction goes here.
+end
+
+; Art bank

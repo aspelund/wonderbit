@@ -1,0 +1,63 @@
+.name Tangerine Skies
+.help Steer with arrow keys
+.ram 0 56 36
+mov 2 247
+andi 2 1
+jeq 2 0 r
+jeq 0 0 r
+addi 0 255
+r:
+mov 2 247
+andi 2 2
+jeq 2 0 u
+jeq 0 112 u
+addi 0 1
+u:
+mov 2 247
+andi 2 4
+jeq 2 0 d
+jeq 1 0 d
+addi 1 255
+d:
+mov 2 247
+andi 2 8
+jeq 2 0 draw
+jeq 1 72 draw
+addi 1 1
+draw:
+set 3 192
+set 4 1
+mov 5 1
+mov 6 0
+addi 6 8
+.repeat 3
+st 3 0
+addi 3 1
+st 3 5
+addi 3 1
+st 3 4
+addi 3 1
+addi 4 1
+st 3 6
+addi 3 1
+st 3 5
+addi 3 1
+st 3 4
+addi 3 1
+addi 4 1
+addi 5 8
+.done
+end
+.tile 0 44444444 44444444 44444444 44444444 44444444 44444444 44444444 44444444
+.tile 1 .....ddd ...dd999 ..d999e9 .d998e99 .d989e99 d9899e99 d9999e99 d9999e99
+.tile 2 ddd..... 999dd... 9e999d.. 99e999d. 99e99ed. 99e999ed 99e999ed 99e999ed
+.tile 3 d9999e99 d9999e99 .d999e99 .d999e99 ..d999e9 ...d99e9 ....d9e9 .....dee
+.tile 4 99e999ed 99e999ed 99e99ed. 99e99ed. 9e99ed.. 9e9ed... 9eed.... eed.....
+.tile 5 .....ddd .....d.8 .....d.. ....dddd ....de9e .....dee .....ddd ........
+.tile 6 ddd..... 8.d..... ..d..... dddd.... e9ed.... eed..... ddd..... ........
+.map 2 00070800000000000000000000000000
+.map 4 00000000000000000000000000070800
+.map 8 00000007080000000000000000000000
+.map 10 00000000000000000000070800000000
+.tile 7 44444447 44444477 44444777 44777777 47777777 77777777 46666666 44444444
+.tile 8 74444444 77444444 77744444 77777744 77777774 77777777 66666664 44444444

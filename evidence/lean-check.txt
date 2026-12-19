@@ -1,0 +1,33 @@
+Build completed successfully (53 jobs).
+'WonderBit.dispatch_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+'WonderBit.wire_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'WonderBit.replay_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'WonderBit.resume' depends on axioms: [propext, Classical.choice, Quot.sound]
+'WonderBit.art_isolation' depends on axioms: [propext, Classical.choice, Quot.sound]
+'WonderBit.continuous_phase' depends on axioms: [propext, Classical.choice, Quot.sound]
+'WonderBit.limit_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'WonderBit.certified' depends on axioms: [propext, Classical.choice, Quot.sound]
+'WonderBit.Balloon.control' depends on axioms: [propext, Classical.choice, Quot.sound]
+'WonderBit.Balloon.always_inside' depends on axioms: [propext, Classical.choice, Quot.sound]
+WARNING: Sandbox disabled, this run is not trustworthy.
+Resolving dependencies
+Building and exporting
+Uses axioms: propext, Classical.choice, Quot.sound
+Running Lean paranoid kernel on solution
+Lean paranoid kernel accepts the solution
+Running lean4lean kernel on solution
+checked 105502 declarations
+lean4lean kernel accepts the solution
+Running nanoda kernel on solution
+Skipped exported but unpermitted axioms ["sorryAx"]
+nanoda kernel accepts the solution
+Running con-leche kernel on solution
+con-leche: stats: phases: parse 0.6s (index 0.0s), check 6.4s
+con-leche: stats: check pool: 6.429s wall, 10 workers, 105505 records, busy 63.480s (98.7%); tail 0.100s after the last start, 10 busy then, 0.252s worker-time in it (25.2%)
+con-leche: accepted 105505 declarations (--verified)
+con-leche kernel accepts the solution
+Running con-ron kernel on solution
+con-ron: accepted 105505 declarations (--verified)
+con-ron kernel accepts the solution
+Running Lean default kernel on solution
+Lean default kernel accepts the solution

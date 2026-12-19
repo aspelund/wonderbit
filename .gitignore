@@ -1,0 +1,34 @@
+# Credentials and machine-specific settings
+.env
+.env.*
+*.env
+*.pem
+*.p12
+*.pfx
+*.key
+.npmrc
+.netrc
+secrets/
+credentials*.json
+*.local
+
+# Dependencies and generated executables, proof objects and caches
+node_modules/
+.lake/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.rattle/
+rattle/out/
+bazel-*
+target/
+coverage/
+*.log
+
+# Editors and operating systems
+.DS_Store
+._*
+*.swp
+.idea/
+.vscode/

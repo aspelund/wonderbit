@@ -1,0 +1,33 @@
+// The checked build uses safe standard-library I/O. Rust dialect activates
+// checked arithmetic and indexing in this module, including engine.rt.
+#![dialect(Rust)]
+
+use std::io;
+mod engine;
+
+#[unconfined]
+pub fn run() -> u8
+    ensures { (result ≡ 0) ⊎ ((result ≡ 2) ⊎ (result ≡ 3)) }
+{
+    let mut packet = [0u8; 17922];
+    let mut reply = [0u8; 13203];
+    loop {
+        let mut i = 0usize;
+        while i < 17922 {
+            match io::read(0, &mut packet[i..]) {
+                Ok(0) => return if i == 0 { 0 } else { 2 },
+                Ok(n) => i += n,
+                Err(_) => return 2,
+            }
+        }
+        engine::respond(&packet, &mut reply);
+        i = 0;
+        while i < 13203 {
+            match io::write(1, &reply[i..]) {
+                Ok(0) => return 3,
+                Ok(n) => i += n,
+                Err(_) => return 3,
+            }
+        }
+    }
+}

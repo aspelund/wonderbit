@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WonderBit · 8-bit console</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <header>
+    <h1><svg viewBox="0 0 34 24" aria-hidden="true"><path fill="currentColor" d="M0 0h6v12h4v5h3V6h8v11h3v-5h4V0h6v14h-4v5h-3v5h-9v-6h-2v6H7v-5H4v-5H0Z"/><path fill="#ed543d" d="M14 0h6v4h-6Z"/></svg>WonderBit</h1>
+    <button id="verified" aria-label="Console engine">Engine</button>
+    <span class="space"></span>
+    <a class="manual" href="/manual" target="_blank" rel="noopener">Manual ↗</a>
+    <button id="voice" disabled><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3"/></svg><span>Start voice</span></button>
+    <audio autoplay id="speech"></audio>
+  </header>
+  <main>
+    <section class="console" aria-label="Handheld console">
+      <div class="trim"><i></i><b>POWER</b><span class="space"></span>WB–01 <em></em></div>
+      <div class="bezel">
+        <canvas aria-label="WonderBit display" width="512" height="384"></canvas>
+      </div>
+      <div class="hardware">
+        <div class="dpad">
+          <button data-bit="1" aria-label="Left"><i></i></button>
+          <button data-bit="2" aria-label="Right"><i></i></button>
+          <button data-bit="4" aria-label="Up"><i></i></button>
+          <button data-bit="8" aria-label="Down"><i></i></button>
+          <span></span>
+        </div>
+        <div class="system">
+          <button data-bit="128">Select</button>
+          <button data-bit="64">Start</button>
+        </div>
+        <div class="actions">
+          <button data-bit="32">B</button>
+          <button data-bit="16">A</button>
+        </div>
+        <div class="vent"></div>
+      </div>
+    </section>
+    <section class="desk">
+      <nav aria-label="Workbench">
+        <button data-tab="play" aria-pressed="true">Play</button>
+        <button data-tab="source" aria-pressed="false">Source</button>
+        <button data-tab="machine" aria-pressed="false">Machine</button>
+        <span class="space"></span><span id="rate">Starting…</span>
+      </nav>
+      <div class="tools">
+        <button id="run" disabled><svg viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></svg><span>Pause</span></button>
+        <button id="back" aria-label="Rewind three seconds" title="Rewind up to 3 seconds" disabled><svg viewBox="0 0 24 24"><path d="m12 6-9 6 9 6zM21 6l-9 6 9 6z"/></svg>3s</button>
+        <button id="step" aria-label="Step one frame" title="Step one frame"><svg viewBox="0 0 24 24"><path d="m5 5 10 7-10 7zm14 0v14"/></svg></button>
+        <button id="reset" aria-label="Restart cartridge" title="Restart cartridge"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg></button>
+        <span class="space"></span>
+        <button id="sound" aria-label="Sound" title="Toggle console sound" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/></svg></button>
+      </div>
+      <div id="timeline" hidden>
+        <span id="position"></span><button id="replay">Replay inputs →</button>
+      </div>
+      <article id="play">
+        <h2 id="title">Loading…</h2>
+        <p id="help"></p>
+        <div class="keys"><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> Move <kbd>Z</kbd> B <kbd>X</kbd> A <kbd>Space</kbd> Pause</div>
+        <h3>Cartridges</h3>
+        <div id="library"></div>
+        <div class="saves">
+          <button id="save"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Save state</button>
+          <button id="load"><svg viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>Load file</button>
+          <input type="file" id="file" accept=".wb,.json" hidden>
+        </div>
+        <button id="recent" hidden>Resume imported cartridge →</button>
+      </article>
+      <article id="source" hidden>
+        <div class="row"><h3>Assembly</h3><button id="original">Original</button><span class="space"></span><button id="export">Download .wb ↓</button></div>
+        <textarea id="code" spellcheck="false" autocorrect="off" autocapitalize="off" aria-label="Cartridge source"></textarea>
+        <div id="stats"></div>
+        <div class="row">
+          <button id="apply" class="primary">Test &amp; apply</button>
+          <label><input id="cold" type="checkbox"> Restart</label>
+          <span class="space"></span>
+          <button id="undo" disabled>Undo edit</button>
+        </div>
+        <p class="fine">Edits run in a separate preview first. Applying keeps your progress unless you choose Restart. Changed .ram and .map initializers update those bytes.</p>
+      </article>
+      <article id="machine" hidden>
+        <div class="row"><h3>Frame</h3><strong id="counter"></strong><span class="space"></span><span id="cycles"></span></div>
+        <div class="row memory"><button aria-pressed="true" id="ram">RAM</button><button aria-pressed="false" id="map">Tile map</button><span class="space"></span>256 bytes</div>
+        <pre id="bytes"></pre>
+        <div class="palette" aria-label="16-color palette"></div>
+        <p id="bound"></p>
+        <p class="fine">128 × 96 pixels · 16 sprites · 24 kHz mono<br>256 instructions per frame · 60 frames per second</p>
+        <a href="/proofs" target="_blank" rel="noopener">Read the verification report ↗</a>
+      </article>
+      <aside id="issue" role="status"></aside>
+    </section>
+  </main>
+  <footer>
+    <span>Voice shares your microphone and game screen with OpenAI. Usage is billed. <a class="small-manual" href="/manual" target="_blank" rel="noopener">Manual ↗</a></span>
+    <span id="caption" aria-live="polite"></span>
+  </footer>
+  <dialog id="proof">
+    <h3>WonderBit · Lean 4</h3>
+    <h2>Verified console core</h2>
+    <p>For every cartridge, input and 512-byte state, the formal specification determines a single reply. Lean checks the program that computes that reply.</p>
+    <p>This covers instruction behavior, the frame budget, every pixel and sound sample, and exact state restoration. Games can still contain bugs.</p>
+    <p>The compiler, runtime, browser, assembler, transport and AI are outside the proof.</p>
+    <div class="demo">
+      <h3>One proven cartridge</h3>
+      <p>Created by voice in a blank slot. We proved separately that its balloon stays inside the display for every sequence of button presses from launch. Editing the code can change that guarantee.</p>
+      <button id="demo"><canvas width="128" height="96"></canvas>Play Tangerine Skies →</button>
+    </div>
+    <div class="row"><a href="/proofs" target="_blank" rel="noopener">Read the proof guide ↗</a><span class="space"></span><button id="closeProof" class="primary">Close</button></div>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,175 @@
+// WonderBit 1. The input is immutable. Reply offsets 0..511 double as the
+// CPU register file and tile map. No heap, callbacks or external state.
+pub type Packet = [u8; 17922];
+pub type Frame = [u8; 13203];
+
+// The accumulator is widened so even a checked build can wrap at a byte.
+fn arithmetic(op: usize, x: usize, y: usize) -> u8 {
+    let v = if op == 3 || op == 4 { x + y }
+        else if op == 5 { x + 256 - y }
+        else if op == 6 || op == 23 { x & y }
+        else if op == 7 || op == 24 { x | y }
+        else if op == 8 || op == 25 { x ^ y }
+        else if op == 9 { x << (y & 7) }
+        else if op == 10 { x >> (y & 7) }
+        else { x * y };
+    (v & 255) as u8
+}
+
+fn execute(q: &Packet, f: &mut Frame) -> usize {
+    let mut pc = 0usize;
+    let mut used = 0usize;
+    f[247] = q[17920];
+    while used < 256 {
+        let i = pc * 4;
+        let op = q[i] as usize;
+        let a = q[i + 1] as usize;
+        let b = q[i + 2] as usize;
+        used += 1;
+        if op == 0 || op > 26 { return used; }
+        pc = (pc + 1) & 255;
+        if op == 1 { f[a] = q[i + 2]; }
+        else if op == 2 { f[a] = f[b]; }
+        else if op == 11 { f[a] = f[f[b] as usize]; }
+        else if op == 12 { f[f[a] as usize] = f[b]; }
+        else if op == 13 { f[a] = f[256 + f[b] as usize]; }
+        else if op == 14 { f[256 + f[a] as usize] = f[b]; }
+        else if op == 15 { pc = a; }
+        else if op >= 16 && op <= 21 {
+            let x = f[a] as usize;
+            let y = if op >= 19 { b } else { f[b] as usize };
+            let take = if op == 16 || op == 19 { x == y }
+                else if op == 17 || op == 20 { x != y } else { x < y };
+            if take { pc = q[i + 3] as usize; }
+        } else {
+            let reg = op == 3 || op == 5 || op == 8 || (op >= 22 && op <= 24);
+            let y = if reg { f[b] as usize } else { b };
+            f[a] = arithmetic(op, f[a] as usize, y);
+        }
+    }
+    f[13202] = 1;
+    256
+}
+
+// One backwards pass. As in Lean, zero is the unknown sentinel even if
+// only one side of a conditional branch has unknown cost.
+fn limit(q: &Packet) -> usize {
+    let mut table = [0usize; 256];
+    let mut pc = 256usize;
+    while pc > 0 {
+        pc -= 1;
+        let i = 4 * pc;
+        let op = q[i] as usize;
+        let mut cost = 1usize;
+        if op > 0 && op <= 26 {
+            let next = if op == 15 { q[i + 1] as usize } else { (pc + 1) & 255 };
+            let alt = if op >= 16 && op <= 21 { q[i + 3] as usize } else { next };
+            let a = table[next];
+            let b = table[alt];
+            cost = if a == 0 || b == 0 { 0 } else if a > b { a + 1 } else { b + 1 };
+        }
+        table[pc] = cost;
+    }
+    table[0]
+}
+
+// Split each scanline into runs ending at tile edges. A non-aligned
+// scroll has a short first and last run. The map wraps on both axes.
+fn background(q: &Packet, f: &mut Frame) {
+    let dx = f[240] as usize;
+    let dy = f[241] as usize;
+    let mut y = 0usize;
+    while y < 96 {
+        let v = (y + dy) & 127;
+        let row = 256 + (v >> 3) * 16;
+        let line = 1024 + (v & 7) * 8;
+        let mut x = 0usize;
+        while x < 128 {
+            let u = (x + dx) & 127;
+            let tile = f[row + (u >> 3)] as usize;
+            let mut src = line + 64 * tile + (u & 7);
+            let right = x + 8 - (u & 7);
+            let end = if right < 128 { right } else { 128 };
+            while x < end {
+                f[512 + y * 128 + x] = q[src] & 15;
+                x += 1;
+                src += 1;
+            }
+        }
+        y += 1;
+    }
+}
+
+// Paint each occupied slot once in ascending priority. Zero ink leaves
+// whatever was already at that position, including earlier sprites.
+fn sprites(q: &Packet, f: &mut Frame) {
+    let mut a = 192usize;
+    while a < 240 {
+        let x = f[a] as usize;
+        let y = f[a + 1] as usize;
+        let tile = f[a + 2] as usize;
+        if tile != 0 && x < 128 && y < 96 {
+            let mut j = 0usize;
+            while j < 8 && y + j < 96 {
+                let src = 1024 + tile * 64 + j * 8;
+                let dst = 512 + (y + j) * 128 + x;
+                let mut i = 0usize;
+                while i < 8 && x + i < 128 {
+                    let ink = q[src + i] & 15;
+                    if ink != 0 { f[dst + i] = ink; }
+                    i += 1;
+                }
+                j += 1;
+            }
+        }
+        a += 3;
+    }
+}
+
+// Keep all 12 bits until the end of a block. 400 is divisible by 16,
+// so both phases at a frame boundary fit in a byte without rounding.
+fn mix(f: &mut Frame) {
+    let mut p = f[248] as usize * 16;
+    let mut t = f[249] as usize * 16;
+    let a = f[242] as usize;
+    let b = f[244] as usize;
+    let va = (f[243] & 63) as usize;
+    let vb = (f[245] & 63) as usize;
+    let mut i = 12800usize;
+    while i < 13200 {
+        let left = if p < 2048 { 64 + va } else { 64 - va };
+        let right = if t < 2048 { 64 + vb } else { 64 - vb };
+        f[i] = (left + right) as u8;
+        p = (p + a) & 4095;
+        t = (t + b) & 4095;
+        i += 1;
+    }
+    f[248] = (p >> 4) as u8;
+    f[249] = (t >> 4) as u8;
+    f[246] = ((f[246] as usize + 1) & 255) as u8;
+}
+
+pub fn respond(q: &Packet, f: &mut Frame) {
+    let mut i = 0usize;
+    while i < 512 {
+        f[i] = q[17408 + i];
+        i += 1;
+    }
+    f[13202] = 0;
+    let cycles = if q[17921] == 0 {
+        let used = execute(q, f);
+        mix(f);
+        used
+    } else {
+        i = 12800;
+        while i < 13200 {
+            f[i] = 128;
+            i += 1;
+        }
+        limit(q)
+    };
+    f[13200] = (cycles & 255) as u8;
+    f[13201] = (cycles >> 8) as u8;
+    background(q, f);
+    sprites(q, f);
+}

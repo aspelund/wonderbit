@@ -1,0 +1,13 @@
+name = "wonderbit"
+version = "1.0.0"
+defaultTargets = ["wonderbit", "Proofs"]
+
+[[lean_lib]]
+name = "WonderBit"
+
+[[lean_lib]]
+name = "Proofs"
+
+[[lean_exe]]
+name = "wonderbit"
+root = "Main"

@@ -1,0 +1,8 @@
+// Leave the crate confined by default. Only the two stream entry points
+// need the ability to call the standard library's I/O operations.
+mod stream;
+
+#[unconfined]
+fn main() -> u8 {
+    stream::run()
+}

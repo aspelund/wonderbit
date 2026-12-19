@@ -1,0 +1,53 @@
+WonderBit Rattle verification run on 2026-12-19
+Rattle revision 3237c1496bb7566637d2bacf51c67d8c984d4e56
+Stage0 --unproved. Conditional backend theorem, separate symbolic MIR checks.
+Read rattle/proof/README.md for the assumptions and remaining proof gaps.
+
+src/WonderBit.antt: note: 258 note(s) or warning(s) in 119 imported module(s) aren't shown. `antt report src/WonderBit.antt` lists them
+src/WonderBit.antt: 14 declaration(s) admitted, 0 rejected, 0 with holes; native code enabled (nat, char, string: "native-extensions" in the project file): it answered in the checks of 49906 of the kernel item(s) this session admitted; each task was allowed 400000000000 steps (--step-limit; the default is 50000000) and 4GiB of values (--memory-limit; the default is 8GiB)
+AnTT normalized 12 pieces. All bytes match the ELF.
+ALU           0 loops   12 path obligations proved
+CPU           1 loops   29 path obligations proved
+analyzer      1 loops   14 path obligations proved
+background    3 loops    8 path obligations proved
+sprites       3 loops   13 path obligations proved
+audio         1 loops    6 path obligations proved
+frame         2 loops    6 path obligations proved
+stream        3 loops   10 path obligations proved
+Z3 5.5.0 and cvc5 1.5.0 checked 98 paths in 8 functions
+Z3 also proved both closed-form phases and exact 400-sample latches
+
+Counterexamples found on altered copies of the generated MIR
+Rejected short packet   12: 2 -> 3, ['transition']
+Rejected subtraction off by one   15: 0 -> 0, ['byte arithmetic']
+Rejected out of bounds controller   16: 0 -> 1, ['index into q[17922]', 'index into q[17922]']
+Rejected early watchdog   16: 1 -> 0, ['transition']
+Rejected missing analyzer slot   17: 0 -> 1, ['transition']
+Rejected wrong scroll axis   18: 0 -> 1, ['outgoing invariant 0']
+Rejected missing sprite   19: 0 -> 1, ['transition']
+Rejected one phase too short   20: 1 -> 1, ['transition']
+Rejected misaligned RAM   21: 1 -> 1, ['transition']
+
+Comparison with Lean
+Matched 1842 packets, 24,319,926 reply bytes (seed 1511464995).
+
+SHA-256 manifest relative to the rattle directory
+9daa113a6395b9ca56ab0139dc175ef359260d1f77286e664d7f9eca24022d95  out/wonderbit-rattle
+c764157ed0a704f687827e1531d3c99697008500332979e81d9b33b4d7a6b0f1  src/engine.rt
+ce359982c1fe628f18cec177247f5bb0a1a9b912dcb159b47a4a42055fb58bca  src/main.rt
+dff2774c7b13f992aad24b42fa93edd6369bc76cda4c72739974b2fdbba1dede  stage0/core/lib.rt
+55250b3f0044884df997288c789c05d0957fc8638e5a6ce42a73df80ec34cb9f  stage0/crates
+9e8b3b61a6ade10889c169f932316504f1dd991ca842d8020ce2e1440aef6d6b  proof/contracts.py
+15b42ca2990e470955f7752ce51701a61942c98625374deff9345017b960077f  proof/dual.py
+5b162648268b8b574b8a02a1a10269f261a36a2d893d5e577b621adb00b5eb4e  proof/link.py
+d49601d9e7439c4de10d86c328fe36e4ab620436943970ac8ad6cb7e51fea8db  proof/mir.py
+178319c58d621feec2981837213aac665c9c117ffb7ceb919ccd9698db1a7add  proof/symbolic.py
+e48c5519e0c1855800eabefeb887ea9bc89a77e6e430a764f549318baae9f46f  proof/verify.py
+0e7c885387cfe851a8f64617d73a5e6915b69758bb72e0231a45fb8e2ad11a99  proof/check.sh
+29e1abc22f6bebe536fb00d3d24d7c0abed48a00e553fb92b15bd28e585e7503  proof/requirements.txt
+448058d887361e02ef051718922b922b550bda68830e77654b9dfb768a758c11  build-linux.sh
+47793a262ecc88263d048af1b86381dc81538e86bc2b1daa9a3124fcb8cfbee1  out/proof/Mir0.antt
+6e76ce3536d14a26d5c574347c52c0a873c967aad9d4566bd4a527db660318d7  out/proof/Mir10.antt
+64a2efe49a90259d56f2af964e149f1e3b9e741c083d589668ba24a197d9e788  out/proof/Mir21.antt
+d350ecdebc5cd2009ac7a63ada52e867b390cfae3cc5520c112029b3a01e80fe  out/proof/Whole.antt
+27b390055ff9c98e7331540ed1fc31926f0521bf5850c7d331a102da48d1a4d9  out/proof/WonderBit.antt

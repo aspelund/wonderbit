@@ -1,0 +1,25 @@
+use core::{take, put};
+mod engine;
+
+// Rattle Linux stream adapter. Each call borrows the remaining contiguous
+// bytes of one fixed array, and neither pointer outlives the syscall.
+fn main() -> u8 {
+    let mut q = [0u8; 17922];
+    let mut f = [0u8; 13203];
+    loop {
+        let mut i = 0usize;
+        while i < 17922 {
+            let n = unsafe { take(0, &mut q[i] as *mut u8, 17922 - i) };
+            if n == 0 && i == 0 { return 0; }
+            if n <= 0 { return 2; }
+            i += n as usize;
+        }
+        engine::respond(&q, &mut f);
+        i = 0;
+        while i < 13203 {
+            let n = unsafe { put(1, &f[i] as *const u8, 13203 - i) };
+            if n <= 0 { return 3; }
+            i += n as usize;
+        }
+    }
+}

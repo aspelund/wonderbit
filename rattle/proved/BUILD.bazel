@@ -1,0 +1,9 @@
+load("//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "wonderbit",
+    proved = True,
+    # Leave room for the translated runtime inside the 128 MiB player.
+    table_space = 16 * 1024 * 1024,
+    deps = ["//library/std"],
+)
