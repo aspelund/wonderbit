@@ -6,6 +6,18 @@ A programmable 8-bit fantasy console with a 128×96 display, two pulse channels 
 
 [Open WonderBit](http://127.0.0.1:8788/) · [Watch 14 seconds of gameplay](evidence/WonderBit.mp4) · [Programming manual](MANUAL.md) · [Verification guide](VERIFICATION.md) · [Proof check log](evidence/lean-check.txt)
 
+## Formal verification and tests
+
+**Can a cartridge freeze the console with an infinite loop?** In the Lean reference, even a program that jumps to itself hits the [watchdog](Proofs/CPU.lean) after 256 instructions. For the original *Tangerine Skies*, Lean proves a tighter [71-instruction bound](VERIFICATION.md#results-for-the-shipped-programs) and shows that [the balloon stays on screen](Proofs/Balloon.lean) for every sequence of button presses from launch.
+
+| Check | What it establishes |
+| --- | --- |
+| [Lean 4 proofs](Proofs/Console.lean) | For every cartridge, machine state and controller input, the reference computes the unique specified result, including every pixel and all 400 audio samples. Saving and restoring preserves replay with the same future inputs. [Six proof checkers accepted the proofs.](evidence/lean-check.txt) |
+| [Rattle proved build](rattle/proved/README.md) | The x86-64 Linux executable is memory-safe under Rattle’s machine model. The stream function can return only 0, 2 or 3. Changing one branch to return 4 [made the proof fail](evidence/proved-build.txt). |
+| [Byte-for-byte comparison](rattle/compare.mjs) | The proved Rattle executable matched Lean on [1,842 requests and 24,319,926 reply bytes](evidence/proved-build.txt), including audio, graphics, state and watchdog status. |
+
+The default Rust engine and the Rattle build have no formal proof of equivalence to Lean. Set `WONDERBIT_CHECK=1` to check every frame against Lean during play. [Reproduce the checks](#reproduce-the-checks) or read the [verification guide](VERIFICATION.md).
+
 ## Start
 
 Install Node.js 22 or newer and Rust with `rustc` on your PATH. From the repository root, run
