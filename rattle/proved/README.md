@@ -9,7 +9,7 @@ separate Rust implementation are supplied to this target.
 
 ## Reproduce the build
 
-Use a dedicated Linux checkout, Git, Bash, GCC, curl, tar, zstd and Bazel
+Use a dedicated Linux checkout, Node.js 22+, Git, Bash, GCC, curl, tar, zstd and Bazel
 9.3.1 or Bazelisk. Upstream targets x86-64 Linux with AVX2 and recommends
 16 GiB for proving programs. The first run also checks the standard
 library. This build uses a [community bootstrap](https://github.com/CS21B043/rattle-bench/releases/tag/rattle-3237c1496).
@@ -34,10 +34,13 @@ mkdir -p "$upstream/rattle/build"
 )
 ./rattle/proved/build.sh "$upstream"
 python3 tests/proved_stream.py
+python3 tests/proved_mutations.py "$upstream"
 ```
 
-The build stages a temporary package, runs Bazel and requires the published
-binary to match `wonderbit.verdict` byte for byte. The upstream option
+The build stages a temporary package and runs Bazel on both the player and
+the [native test harness](../checks/README.md). Both targets use
+`proved = True`. The build runs all twelve Rattle tests even when cached
+proofs are available. It requires the published binary to match `wonderbit.verdict` byte for byte. The upstream option
 [`checked=off`](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/bazel/checked.bzl)
 disables importing prechecked results from a release. Local Bazel caches
 are reusable. Keep the checkout and rerun the build script after edits.
@@ -78,9 +81,10 @@ which event led to the return, or restrict every possible process exit.
 Changing the write error branch to return 4 in a test copy caused the
 theorem step to reject that path. See the [run log](../../evidence/proved-build.txt).
 
-The [Rust dialect](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/tests/dialect/README.md)
-permits panics on bounds and arithmetic errors. The verdict allows aborts,
-resource exhaustion and nontermination. It does not show that the engine
-implements the WonderBit specification for all inputs. See the [Lean
-proofs](../../VERIFICATION.md) for the reference semantics. The stage0
-proofs and measurements apply only to that separate build.
+All seven functions in the frame engine are checked with
+[`#[total]`](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/GUIDE.md).
+They terminate without panics when resources and scheduling are available.
+The verdict allows resource aborts. The I/O loop has a separate contract and may block.
+The [proof inventory](../checks/README.md) distinguishes executable contracts
+from theorems about the model. Full equivalence to the [Lean reference](../../VERIFICATION.md)
+remains unproved. The stage0 proofs and measurements apply only to that separate build.

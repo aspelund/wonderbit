@@ -1,0 +1,218 @@
+-- Tangerine Skies. Keep a fixed copy of the 71 four-byte instructions
+-- so a change in the assembler or the cartridge cannot silently move the goal.
+from Prim.Native.Nat use ℕ, bit_and, zero, suc, ◌+◌, ◌%◌, ◌≤◌
+from native.Bool use eqb
+from native.List use get_or
+from std.List use List, [], ◌∷◌
+from std.Bool use Bool, cond, false, true
+from std.Path use ap, subst₂, subst⁻¹, refl, ◌≡◌
+from Rattle.checks.specs.Cpu use State, Bytes, Program, run, regs, write, boot
+from Rattle.checks.specs.Console use program, tick, latch, restore, save
+from Rattle.checks.specs.Analysis use limit, limit_sound, Good
+
+abbrev pub words : List ℕ
+words = [
+  2, 2, 247, 0, 6, 2, 1, 0, 19, 2, 0, 5, 19, 0, 0, 5, 4, 0, 255, 0,
+  2, 2, 247, 0, 6, 2, 2, 0, 19, 2, 0, 10, 19, 0, 112, 10, 4, 0, 1, 0,
+  2, 2, 247, 0, 6, 2, 4, 0, 19, 2, 0, 15, 19, 1, 0, 15, 4, 1, 255, 0,
+  2, 2, 247, 0, 6, 2, 8, 0, 19, 2, 0, 20, 19, 1, 72, 20, 4, 1, 1, 0,
+  1, 3, 192, 0, 1, 4, 1, 0, 2, 5, 1, 0, 2, 6, 0, 0, 4, 6, 8, 0,
+  12, 3, 0, 0, 4, 3, 1, 0, 12, 3, 5, 0, 4, 3, 1, 0, 12, 3, 4, 0,
+  4, 3, 1, 0, 4, 4, 1, 0, 12, 3, 6, 0, 4, 3, 1, 0, 12, 3, 5, 0,
+  4, 3, 1, 0, 12, 3, 4, 0, 4, 3, 1, 0, 4, 4, 1, 0, 4, 5, 8, 0,
+  12, 3, 0, 0, 4, 3, 1, 0, 12, 3, 5, 0, 4, 3, 1, 0, 12, 3, 4, 0,
+  4, 3, 1, 0, 4, 4, 1, 0, 12, 3, 6, 0, 4, 3, 1, 0, 12, 3, 5, 0,
+  4, 3, 1, 0, 12, 3, 4, 0, 4, 3, 1, 0, 4, 4, 1, 0, 4, 5, 8, 0,
+  12, 3, 0, 0, 4, 3, 1, 0, 12, 3, 5, 0, 4, 3, 1, 0, 12, 3, 4, 0,
+  4, 3, 1, 0, 4, 4, 1, 0, 12, 3, 6, 0, 4, 3, 1, 0, 12, 3, 5, 0,
+  4, 3, 1, 0, 12, 3, 4, 0, 4, 3, 1, 0, 4, 4, 1, 0, 4, 5, 8, 0,
+  0, 0, 0, 0 ]
+
+abbrev pub rom : Bytes
+rom i = get_or words i 0
+
+abbrev pub cart : Program
+cart = program rom
+
+abbrev plus : ℕ → ℕ → ℕ
+plus zero n = n
+plus (suc k) n = plus k (suc n)
+
+-- Postcondition for any surplus watchdog budget.
+abbrev Ready : (State → Type 0) → ℕ → ℕ → State → Type 0
+Ready P pc budget s = (n : ℕ) → P (run cart (plus budget n) pc s).final
+
+abbrev pub drawn : State → State
+drawn s = (run cart 51 20 s).final
+
+draw : (s : State) (P : State → Type 0) → P (drawn s) → Ready P 20 51 s
+draw s P h n = h
+
+-- Pass the unused instruction budget on both edges of a conditional.
+pick : (P Q : State → Type 0) (s : State) (n i j : ℕ) (b : Bool) (x y : State) →
+  (Q x → P (run cart n i s).final) → (Q y → P (run cart n j s).final) →
+  Q (cond b x y) → P (run cart n (cond b i j) s).final
+pick P Q s n i j true x y l r h = l h
+pick P Q s n i j false x y l r h = r h
+
+abbrev key : State → ℕ → ℕ
+key s mask = bit_and (s.ram 247) mask
+
+abbrev record_key : State → ℕ → State
+record_key s mask = regs s (write (write s.ram 2 (s.ram 247)) 2 (key s mask))
+
+abbrev adjust : State → ℕ → ℕ → State
+adjust s axis delta = regs s (write s.ram axis ((s.ram axis + delta) % 256))
+
+abbrev steer : State → ℕ → ℕ → ℕ → ℕ → State
+steer s axis mask edge delta =
+  let t = record_key s mask in
+  cond (eqb (key s mask) 0) t (cond (eqb (s.ram axis) edge) t (adjust t axis delta))
+
+left : (s : State) (P : State → Type 0) →
+  Ready P 5 66 (steer s 0 1 0 255) → Ready P 0 71 s
+left s P h n =
+  let t = record_key s 1 in
+  let moved = adjust t 0 255 in
+  let edge = eqb (s.ram 0) 0 in
+  let Q = Ready P 5 66 in
+  pick P Q t (plus 68 n) 5 3 (eqb (key s 1) 0) t (cond edge t moved)
+    (λ k. k (suc (suc n)))
+    (pick P Q t (plus 67 n) 5 4 edge t moved (λ k. k (suc n)) (λ k. k n)) h
+
+right : (s : State) (P : State → Type 0) →
+  Ready P 10 61 (steer s 0 2 112 1) → Ready P 5 66 s
+right s P h n =
+  let t = record_key s 2 in
+  let moved = adjust t 0 1 in
+  let edge = eqb (s.ram 0) 112 in
+  let Q = Ready P 10 61 in
+  pick P Q t (plus 63 n) 10 8 (eqb (key s 2) 0) t (cond edge t moved)
+    (λ k. k (suc (suc n)))
+    (pick P Q t (plus 62 n) 10 9 edge t moved (λ k. k (suc n)) (λ k. k n)) h
+
+up : (s : State) (P : State → Type 0) →
+  Ready P 15 56 (steer s 1 4 0 255) → Ready P 10 61 s
+up s P h n =
+  let t = record_key s 4 in
+  let moved = adjust t 1 255 in
+  let edge = eqb (s.ram 1) 0 in
+  let Q = Ready P 15 56 in
+  pick P Q t (plus 58 n) 15 13 (eqb (key s 4) 0) t (cond edge t moved)
+    (λ k. k (suc (suc n)))
+    (pick P Q t (plus 57 n) 15 14 edge t moved (λ k. k (suc n)) (λ k. k n)) h
+
+down : (s : State) (P : State → Type 0) →
+  Ready P 20 51 (steer s 1 8 72 1) → Ready P 15 56 s
+down s P h n =
+  let t = record_key s 8 in
+  let moved = adjust t 1 1 in
+  let edge = eqb (s.ram 1) 72 in
+  let Q = Ready P 20 51 in
+  pick P Q t (plus 53 n) 20 18 (eqb (key s 8) 0) t (cond edge t moved)
+    (λ k. k (suc (suc n)))
+    (pick P Q t (plus 52 n) 20 19 edge t moved (λ k. k (suc n)) (λ k. k n)) h
+
+abbrev pub move : State → State
+move s = steer (steer (steer (steer s 0 1 0 255) 0 2 112 1) 1 4 0 255) 1 8 72 1
+
+movement : (s : State) (P : State → Type 0) → P (drawn (move s)) → Ready P 0 71 s
+movement s P h =
+  let a = steer s 0 1 0 255 in
+  let b = steer a 0 2 112 1 in
+  let c = steer b 1 4 0 255 in
+  left s P (right a P (up b P (down c P (draw (move s) P h))))
+
+pub computed : (s : State) (pad : ℕ) → (tick rom s pad).status.final ≡ latch (drawn (move (boot s pad)))
+computed s pad = ap latch (movement (boot s pad) (λ r. r ≡ drawn (move (boot s pad))) refl 185)
+
+abbrev input : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+input x pad mask edge delta =
+  cond (eqb (bit_and pad mask) 0) x (cond (eqb x edge) x ((x + delta) % 256))
+
+abbrev pub axisStep : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+axisStep x pad dec inc bound = input (input x pad dec 0 255) pad inc bound 1
+
+pub axis_bounded : (x pad dec inc bound : ℕ) → x ≤ bound → bound ≤ 254 →
+    axisStep x pad dec inc bound ≤ bound
+axis_bounded x pad dec inc bound inside small = grind_qf
+
+abbrev Coords : State → ℕ → ℕ → ℕ → Type 0
+Coords s x y pad = (s.ram 0 ≡ x) × (s.ram 1 ≡ y) × (s.ram 247 ≡ pad)
+
+horizontal : (s : State) (x y pad m e d : ℕ) → Coords s x y pad →
+  Coords (steer s 0 m e d) (input x pad m e d) y pad
+horizontal s x y pad m e d h = grind_qf
+
+vertical : (s : State) (x y pad m e d : ℕ) → Coords s x y pad →
+  Coords (steer s 1 m e d) x (input y pad m e d) pad
+vertical s x y pad m e d h = grind_qf
+
+pub position : (s : State) (pad : ℕ) →
+    Coords (move (boot s pad)) (axisStep (s.ram 0) pad 1 2 112) (axisStep (s.ram 1) pad 4 8 72) pad
+position s pad =
+  let t = boot s pad in
+  let a = steer t 0 1 0 255 in
+  let b = steer a 0 2 112 1 in
+  let c = steer b 1 4 0 255 in
+  let l = horizontal t (s.ram 0) (s.ram 1) pad 1 0 255 (refl, refl, refl) in
+  let r = horizontal a _ _ pad 2 112 1 l in
+  let u = vertical b _ _ pad 4 0 255 r in
+  vertical c _ _ pad 8 72 1 u
+
+abbrev TileAt : State → ℕ → ℕ → ℕ → ℕ → Type 0
+TileAt s i x y id = (s.ram i ≡ x) × (s.ram (i + 1) ≡ y) × (s.ram (i + 2) ≡ id)
+
+abbrev pub Layout : State → ℕ → ℕ → Type 0
+Layout s x y =
+  let rightX = (x + 8) % 256 in
+  let midY = (y + 8) % 256 in
+  let lowY = (midY + 8) % 256 in
+  (s.ram 0 ≡ x) × (s.ram 1 ≡ y) ×
+  TileAt s 192 x y 1 × TileAt s 195 rightX y 2 ×
+  TileAt s 198 x midY 3 × TileAt s 201 rightX midY 4 ×
+  TileAt s 204 x lowY 5 × TileAt s 207 rightX lowY 6
+
+pub layout : (s : State) → Layout (latch (drawn s)) (s.ram 0) (s.ram 1)
+layout s = (refl, refl, (refl, refl, refl), (refl, refl, refl),
+            (refl, refl, refl), (refl, refl, refl), (refl, refl, refl), (refl, refl, refl))
+
+pub control : (s : State) (pad : ℕ) → Layout (tick rom s pad).status.final
+    (axisStep (s.ram 0) pad 1 2 112) (axisStep (s.ram 1) pad 4 8 72)
+control s pad =
+  let t = move (boot s pad) in
+  let h = position s pad in
+  subst⁻¹ (λ r. Layout r (axisStep (s.ram 0) pad 1 2 112) (axisStep (s.ram 1) pad 4 8 72))
+    (computed s pad) (subst₂ (Layout (latch (drawn t))) h.0 h.1 (layout t))
+
+abbrev pub Fits : State → Type 0
+Fits s = (s.ram 0 ≤ 112) × (s.ram 1 ≤ 72)
+
+pub stays_inside : (s : State) (pad : ℕ) → Fits s → Fits (tick rom s pad).status.final
+stays_inside s pad h =
+  let l = control s pad in
+  (subst⁻¹ (λ x. x ≤ 112) l.0 (axis_bounded (s.ram 0) pad 1 2 112 h.0 omega),
+   subst⁻¹ (λ y. y ≤ 72) l.1 (axis_bounded (s.ram 1) pad 4 8 72 h.1 omega))
+
+-- Each frame uses the preceding snapshot, including the save/restore boundary.
+abbrev pub Safe : State → List ℕ → Type 0
+Safe s [] = Fits s
+Safe s (pad ∷ tail) =
+  let f = (tick rom s pad).status.final in
+  Fits f × Layout f (f.ram 0) (f.ram 1) × Safe (restore (save f)) tail
+
+at_position : (s : State) (x y : ℕ) → Layout s x y → Layout s (s.ram 0) (s.ram 1)
+at_position s x y h = subst⁻¹ (λ a. Layout s a (s.ram 1)) h.0 (subst⁻¹ (Layout s x) h.1 h)
+
+pub always_inside : (s : State) (pads : List ℕ) → Fits s → Safe s pads
+always_inside s [] h = h
+always_inside s (pad ∷ tail) h =
+  let f = (tick rom s pad).status.final in
+  let inside = stays_inside s pad h in
+  (inside, at_position f _ _ (control s pad), always_inside (restore (save f)) tail inside)
+
+pub bound : limit cart ≡ 71
+bound = refl
+
+pub halts : (s : State) (pad : ℕ) → Good 71 (tick rom s pad).status
+halts s pad = limit_sound cart (boot s pad) omega

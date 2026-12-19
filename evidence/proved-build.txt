@@ -5,45 +5,103 @@ Community bootstrap binary SHA-256
 f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0
 
 Ubuntu 24.04, Bazel 9.3.1, x86-64 compiler under Rosetta
-6 virtual CPUs, 13 GiB RAM. One Bazel job, multiple AnTT threads.
-The first build checked the logic and libraries locally in 598.833 s.
-Later builds reused the unchanged library results and checked the stream
-return contract and final runtime settings. No foreign functions were linked.
+8 virtual CPUs, 14 GiB RAM. One Bazel job, multiple AnTT threads.
+The build used --define checked=off with a warm local library cache.
+Both player and test harness used proved = True. No foreign functions.
+The binary and verdict matched byte for byte.
 
-Selected output from the final Bazel build
-INFO: From Checking the verdict of //wonderbit:wonderbit:
+SHA-256 digests, executable size and selected build and test output
+62e9af1ecf705a450ec547546bea1035c47632f8f83991a767e349ed4bf7cbb2  wonderbit
+5dbeee3b581d4edbccc75ca490f957fee31b6ff555c6e4a91a2f3403596f8078  wonderbit.theorem
+62e9af1ecf705a450ec547546bea1035c47632f8f83991a767e349ed4bf7cbb2  wonderbit.verdict
+b1135484697598f906c45fdbf8ba337744c94a615c51ff0c1b14cd46e62b5167  checks/checks.theorem
+403a3c42b2eaa1c1c3484f361ecc8f2fe3a61879323173f374e692bc6dd3be85  checks/checks.tests.theorem
+b9ed7eff5603d2af8370ec372f2a99249486ff89e282ccda8563ab028e7e4321  checks/console_test_harness.verdict
+96776 bytes
+
 note: this verdict is for `--stack-size 8388608 --table-space 16777216`, and the program may abort where it needs more
-INFO: Build completed successfully, 4 total actions
-
-The published 92,640-byte Linux executable matched wonderbit.verdict exactly.
-The SHA-256 of wonderbit.theorem was
-5a2b72ccdb6acf6f22a1130713ff5348a25b6fda49a4b1da3c69dbeffbbf5d98
-
-Manifest relative to rattle/
-19be32f0ae190e40f3c3b04120993474ebdcec68657ec79cf8e91e13e01cfdd4  proved/BUILD.bazel
-0d49e4719a369694159c333d660887c5e5a4b0d4a30425000f47e098d1e15e25  proved/main.rt
-dc999155922e47d2cfca5e9927e956d4fb01bfdf6cc407102f9a4c6a1eceff8f  proved/stream.rt
-dbd0aa166e38a9d4c31f4600086bd16d594f15d86bb40b1a0ab21f909f0ede4f  proved/build.sh
-24e82b583806c68ea74ac941ecfc520565b0177c4fa8bf7edc2d8073eaa7659f  proved/proofs/Lib.antt
-c764157ed0a704f687827e1531d3c99697008500332979e81d9b33b4d7a6b0f1  src/engine.rt
-7eb46266a9169cdf03e69b90e318cf8c3b84366aa5f2e3a54e82916befd44711  out/proved/wonderbit
-
-Negative control on the return contract, before adjusting table space
-Changed the write error branch of a temporary copy from return 3 to return 4.
-error: `stream-run` has goals that its tactic doesn't prove
-    goal returns-in-Err-2, line 29 : ⟦(result ≡ 0) ⊎ ((result ≡ 2) ⊎ (result ≡ 3))⟧ where result = 4
-ERROR: Build did NOT complete successfully
-
-Linux executable and Mac player tests
+INFO: Elapsed time: 29.150s, Critical Path: 15.83s
+note: this verdict is for `--stack-size 8388608 --table-space 16777216`, and the program may abort where it needs more
+ok      checks::tests::alu_and_addressing
+ok      checks::tests::watchdog_boundary
+ok      checks::tests::reserved_and_palette
+ok      checks::tests::scroll_priority_and_clipping
+ok      checks::tests::continuous_sound_across_restore
+ok      checks::tests::pearl_patrol
+ok      checks::tests::star_courier
+ok      checks::tests::bloom_box
+ok      checks::tests::tangerine_skies
+ok      checks::tests::blank_and_isolated_inputs
+ok      checks::tests::balloon_edges_and_opposing_buttons
+ok      checks::tests::paused_after_timeout
+12 passed, 0 failed
+INFO: Elapsed time: 21.809s, Critical Path: 17.42s
 Stream checks passed for clean EOF, short requests, consecutive frames and write failure.
-Matched 1842 packets, 24,319,926 reply bytes (seed 1511464995).
-Lean (n=1920) median 0.4856 ms, p95 0.5641 ms
-./rattle/proved/run.sh (n=1920) median 0.1363 ms, p95 0.2371 ms
-Lean (batches of 16) 2111 frames/s
-./rattle/proved/run.sh (batches of 16) 17616 frames/s
 
-The round-trip measurements include process I/O and, for Rattle, Docker
-Desktop and x86 translation. They exclude presentation and the network.
-Chrome browser suite passed in proved mode with per-frame Lean comparisons.
+Rejected waveform edge at engine-mix-loop-i-preserved
+Rejected palette overflow at engine-background-loop-x-2-preserved
+Rejected wrong bank at engine-respond-loop-i-preserved
+Rejected wrong branch target at engine-limit-loop-pc-preserved
+Rejected write status at goal returns-in-Err
+
+The five rejections above came from tests/proved_mutations.py.
+In another temporary copy the build rejected 70 instead of 71 in
+Balloon.antt and 140 instead of 141 for Pearl Patrol in Bounds.antt.
+
+Independent AnTT recheck of the staged model folder with --no-cache
+src/checks/specs/Cpu.antt: 26 declaration(s) admitted, 0 rejected, 0 with holes
+src/checks/specs/Analysis.antt: 18 declaration(s) admitted, 0 rejected, 0 with holes
+src/checks/specs/Screen.antt: 14 declaration(s) admitted, 0 rejected, 0 with holes
+src/checks/specs/Sound.antt: 14 declaration(s) admitted, 0 rejected, 0 with holes
+src/checks/specs/Console.antt: 22 declaration(s) admitted, 0 rejected, 0 with holes
+src/checks/specs/Balloon.antt: 37 declaration(s) admitted, 0 rejected, 0 with holes
+src/checks/specs/Bounds.antt: 8 declaration(s) admitted, 0 rejected, 0 with holes
+src/checks/specs/Costs.antt: 11 declaration(s) admitted, 0 rejected, 0 with holes
+src/checks/specs/Wire.antt: 23 declaration(s) admitted, 0 rejected, 0 with holes
+src/checks/specs/Lib.antt: 0 declaration(s) admitted, 0 rejected, 0 with holes
+antt-project.json: library `Rattle`, folder src/checks/specs: 10 module(s), 173 declaration(s) admitted, 0 not, with 47 module(s) of its dependencies (47 elaborated); native code enabled (nat: "native-extensions" in the project file): it answered in the checks of 822 kernel item(s) of this library or of what it reaches
+antt-project.json: 1 library checked together: 10 module(s), 173 declaration(s) admitted, 0 not, in 1.84 s
+
+Launcher manifest relative to rattle/
+65ba52ce60690fb3aafe298cb509312efee7c0e4e8fec6b5c20911b2a01b1750  proved/BUILD.bazel
+0d49e4719a369694159c333d660887c5e5a4b0d4a30425000f47e098d1e15e25  proved/main.rt
+50899fcafd750a49ead97357371d228d94cf4ab9d4bd2899a14396b5a388ce07  proved/stream.rt
+e270e429cdbcdacb41fd412d0169ea50e3d416c38dd092582d1514abb73735ff  proved/build.sh
+5f0715d3ff2be65da434ac88ee79fab1914d28dd58a4c5ef7374ffbdaa1d7703  proved/inputs.sh
+24e82b583806c68ea74ac941ecfc520565b0177c4fa8bf7edc2d8073eaa7659f  proved/proofs/Lib.antt
+1cf61a313b6de0a268a73f7e8c8593c7d3c902a9ec31cfea41c5f934f351ae54  checks/BUILD.bazel
+b0bc10cb7811e533b1044cf0c818d8864b444bc710c5fa8d21ccde0f8d8bd020  checks/stage.sh
+cf811141c0cbfd12f85ff74765768c5205b823bb93102258b8a43d2c6eafa64b  checks/annotate.mjs
+b561d137e0b5ab8c5ad81a3e774c635f94384a738a53e15e991a7d4e0e7977cb  checks/src/lib.rt
+489232eb55c9502f3c0808e1eb7f73498e71da7a31d8356a7dcb6dd9280bba06  checks/proofs/Invariants.antt
+cc2fa70cdaee0cd578572843bc450fd997779299169cbd898c447bcf85d6b938  checks/proofs/Lib.antt
+d8fa79b8fc0d9c241f69e91643fd94795e117d1f7c8ed5a7c3c3beba5487a452  checks/specs/Analysis.antt
+188920cdf82edd375644a3fad5fa972467c7902f01057440707d64ca83ab0d80  checks/specs/Balloon.antt
+745c1cef4b8a29b18f6b5c4c2011235cac6099312f49ba3f4ec2b5b565d98943  checks/specs/Console.antt
+c67b814f18ef2628d266a3b682878e618385b6f437528d6f5e0f7a343469880a  checks/specs/Costs.antt
+f4060e97d02051c71909653508b5953903b3493bac163c7d1d54a893e79cd286  checks/specs/Cpu.antt
+b697c50aaf4999fdfe62f230ad7b6b37bc8086ed746ebc218e7ac9947f00464f  checks/specs/Lib.antt
+3de35653057d47f64d566e432daa40460c3fd2c084d1657a621956f213e95811  checks/specs/Screen.antt
+56aea867285af3810623501650d87b7f2ad8652b835d5686443bc799cbeb24b7  checks/specs/Sound.antt
+be8db3a4eb6fd7f2227353baa77c30aa61b3abc007dced81ff13d12d30329467  checks/specs/Wire.antt
+c764157ed0a704f687827e1531d3c99697008500332979e81d9b33b4d7a6b0f1  src/engine.rt
+62e9af1ecf705a450ec547546bea1035c47632f8f83991a767e349ed4bf7cbb2  out/proved/wonderbit
+
+Mac host checks
+npm test                      39 passed, zero failures
+npm run test:rattle           39 passed, zero failures
+WonderBit browser checks passed
 Latency test with 30 ms added in each direction
-WonderBit · Rattle ✓ + Lean 60.2 frames/s WebSocket · 66 ms round trip
+WonderBit · Rattle ✓ + Lean 60.0 frames/s WebSocket · 65 ms round trip
+
+Separate comparison run after building
+Matched 1842 packets, 24,319,926 reply bytes (seed 1511464995).
+Lean (n=1920) median 0.4906 ms, p95 0.6143 ms
+./rattle/proved/run.sh (n=1920) median 0.1434 ms, p95 0.3255 ms
+Lean (batches of 16) 2021 frames/s
+./rattle/proved/run.sh (batches of 16) 15376 frames/s
+
+These measurements include process I/O and, for Rattle, Docker Desktop
+and x86 translation. They exclude presentation and the network.
+Test agreement applies to these inputs. It does not imply a proof of
+equivalence between the executable and the Lean or AnTT models.

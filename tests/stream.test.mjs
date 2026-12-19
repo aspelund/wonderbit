@@ -2,13 +2,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import WebSocket from 'ws'
+import { engine, checked } from './runtime.mjs'
 import { consoleServer } from '../server.mjs'
 import { assemble } from '../web/assembler.mjs'
 import { request, parse } from '../web/protocol.mjs'
 import { Player } from '../web/player.mjs'
 
 async function listen(t) {
-  const server = consoleServer()
+  const server = consoleServer(undefined, engine, checked)
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   const host = '127.0.0.1:' + server.address().port

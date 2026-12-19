@@ -1,0 +1,62 @@
+-- Oscillator state is stored in sixteenths of a 12-bit phase.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌≤◌, ◌<◌
+from native.List use get_or
+from std.List use List
+from native.Bool use ltb
+from std.Bool use cond
+from std.Path use ◌≡◌
+
+abbrev pub phase : ℕ → ℕ → ℕ → ℕ
+phase pitch start sample = (16 * start + pitch * sample) % 4096
+
+abbrev pub pulse : ℕ → ℕ → ℕ → ℕ → ℕ
+pulse pitch volume start i = cond (ltb (phase pitch start i) 2048) (64 + volume % 64) (64 - volume % 64)
+
+abbrev pub advance : ℕ → ℕ → ℕ
+advance pitch start = phase pitch start 400 / 16
+
+pub advance_correct : (p a : ℕ) → advance p a ≡ (a + 25 * p) % 256
+advance_correct p a = omega
+
+pub continuous_phase : (p a : ℕ) → phase p (advance p a) 0 ≡ phase p a 400
+continuous_phase p a = omega
+
+pub pulse_range : (p v a i : ℕ) → (1 ≤ pulse p v a i) × (pulse p v a i ≤ 127)
+pulse_range p v a i = grind_qf
+
+pub pcm_range : (p v a q w b i : ℕ) →
+    (2 ≤ pulse p v a i + pulse q w b i) × (pulse p v a i + pulse q w b i ≤ 254)
+pcm_range p v a q w b i = omega (pulse_range p v a i, pulse_range q w b i)
+
+-- Prefix produced by the actual mixer loop at byte offset i.
+abbrev pub sample : List ℕ → ℕ → ℕ
+sample f n =
+  let r = λ (i : ℕ). get_or f i 0 in
+  pulse (r 242) (r 243) (r 248) n + pulse (r 244) (r 245) (r 249) n
+
+abbrev pub Samples : List ℕ → List ℕ → ℕ → Type 0
+Samples old new i = (j : ℕ) → 12800 ≤ j → j < i → get_or new j 0 ≡ sample old (j - 12800)
+
+-- Outside [lo, hi), written as an implication to keep the arithmetic first order.
+abbrev apart : ℕ → ℕ → ℕ → Type 0
+apart lo hi j = lo ≤ j → hi ≤ j
+
+abbrev pub Outside : List ℕ → List ℕ → Type 0
+Outside old new = (j : ℕ) → apart 12800 13200 j → get_or new j 0 ≡ get_or old j 0
+
+abbrev pub Levels : List ℕ → Type 0
+Levels f = (i : ℕ) → 12800 ≤ i → i < 13200 → (2 ≤ get_or f i 0) × (get_or f i 0 ≤ 254)
+
+pub in_range : (old new : List ℕ) → Samples old new 13200 → Levels new
+in_range old new h j lo hi =
+  let r = λ (i : ℕ). get_or old i 0 in
+  omega (h j lo hi, pcm_range (r 242) (r 243) (r 248) (r 244) (r 245) (r 249) (j - 12800))
+
+abbrev pub Mixed : List ℕ → List ℕ → Type 0
+Mixed old new =
+  (get_or new 248 0 ≡ advance (get_or old 242 0) (get_or old 248 0)) ×
+  (get_or new 249 0 ≡ advance (get_or old 244 0) (get_or old 249 0)) ×
+  Samples old new 13200 ×
+  (get_or new 246 0 ≡ (get_or old 246 0 + 1) % 256) ×
+  ((j : ℕ) → apart 12800 13200 j → apart 246 247 j → apart 248 250 j →
+    get_or new j 0 ≡ get_or old j 0) × Levels new

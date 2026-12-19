@@ -2,7 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 binary=out/proved/wonderbit
-inputs=(proved/{BUILD.bazel,main.rt,stream.rt,build.sh,proofs/Lib.antt} src/engine.rt "$binary")
+source proved/inputs.sh
+inputs+=("$binary")
 if [[ $(uname -s) == Linux ]]; then
   sha256sum "${inputs[@]}" | cmp - out/proved/SHA256SUMS >&2
 else

@@ -13,7 +13,9 @@ A programmable 8-bit fantasy console with a 128×96 display, two pulse channels 
 | Check | What it establishes |
 | --- | --- |
 | [Lean 4 proofs](Proofs/Console.lean) | For every cartridge, machine state and controller input, the reference computes the unique specified result, including every pixel and all 400 audio samples. Saving and restoring preserves replay with the same future inputs. [Six proof checkers accepted the proofs.](evidence/lean-check.txt) |
-| [Rattle proved build](rattle/proved/README.md) | The x86-64 Linux executable is memory-safe under Rattle’s machine model. The stream function can return only 0, 2 or 3. Changing one branch to return 4 [made the proof fail](evidence/proved-build.txt). |
+| [Rattle proved build](rattle/proved/README.md) | Rattle checks memory safety down to the x86-64 Linux binary. With resources and scheduling available, all seven frame functions terminate without panics. The actual mixer, cycle analyzer, palette bounds, watchdog and inspection behavior have [checked contracts](rattle/checks/README.md). |
+| [Rattle model proofs](rattle/checks/specs) | AnTT proves CPU and replay determinism, the analyzer bound, snapshot round trips, sprite priority, phase continuity and wire properties. It also checks all five cartridge bounds and [balloon steering and layout](rattle/checks/specs/Balloon.antt) for arbitrary button sequences. |
+| [Native Rattle tests](rattle/checks/src/tests.rt) | Twelve tests exercise the engine and all five cartridges. Separate [negative controls](tests/proved_mutations.py) require specific proof failures for deliberate defects. |
 | [Byte-for-byte comparison](rattle/compare.mjs) | The proved Rattle executable matched Lean on [1,842 requests and 24,319,926 reply bytes](evidence/proved-build.txt), including audio, graphics, state and watchdog status. |
 
 The default Rust engine and the Rattle build have no formal proof of equivalence to Lean. Set `WONDERBIT_CHECK=1` to check every frame against Lean during play. [Reproduce the checks](#reproduce-the-checks) or read the [verification guide](VERIFICATION.md).
@@ -42,7 +44,7 @@ For comparisons and proof work, install Lean through elan, then run `lake build`
 | `proved` | Rattle's x86-64 Linux executable with a safety verdict | [Proved build](rattle/proved/README.md) |
 | `rattle` | The earlier stage0 experiment with separate symbolic checks | [Stage0 build](rattle/README.md) |
 
-The Rattle safety verdict and the Lean functional correctness proofs cover different properties. [Read the proof scope](VERIFICATION.md) or inspect the [Rattle verification run](evidence/proved-build.txt). Add `WONDERBIT_CHECK=1` to compare each reply against Lean, including pixels, audio, state and watchdog status. After building both engines, try
+The Rattle contracts cover selected parts of the implementation. Lean has the full reference refinement proof. [Read the proof scope](VERIFICATION.md) or inspect the [Rattle verification run](evidence/proved-build.txt). Add `WONDERBIT_CHECK=1` to compare each reply against Lean, including pixels, audio, state and watchdog status. After building both engines, try
 
 ```sh
 WONDERBIT_ENGINE=proved WONDERBIT_CHECK=1 WONDERBIT_PORT=8791 node server.mjs
@@ -86,7 +88,22 @@ npm test
 python3 tests/browser.py
 ```
 
-The core tests run Rust with per-frame Lean comparisons. The separate [stage0 checks](rattle/proof/README.md) use the compiler output and two solvers.
+The core tests default to Rust with per-frame Lean comparisons. To run the Rattle proofs and native tests, follow the [compiler setup](rattle/proved/README.md), then run the following from the repository root.
+
+```sh
+./rattle/proved/build.sh "$upstream"
+python3 tests/proved_stream.py
+python3 tests/proved_mutations.py "$upstream"
+```
+
+The first command checks the proofs and runs the twelve Rattle tests with no Lean or Rust dependency. The Python checks run on the Linux build host. With the verified executable and the usual host dependencies installed, exercise the same console through the Node and browser adapters.
+
+```sh
+npm run test:rattle
+WONDERBIT_ENGINE=proved WONDERBIT_CHECK=1 python3 tests/browser.py
+```
+
+The separate [stage0 checks](rattle/proof/README.md) use the compiler output and two solvers.
 
 With the Rust and Rattle players running, `python3 tests/latency.py 8788 8789` adds 30 ms of delay in each direction and checks the frame counter, pause and step. The browser tests require Playwright and Chromium. Set CHROME to an installed Chrome executable to use that instead. The offline browser suite starts its own server and never contacts OpenAI. The latency test uses the servers you start. To run the separate **billed** live check on macOS, start the usual WonderBit server and run `python3 tests/voice.py` with Playwright and Chrome installed. It uses synthetic speech in a fresh browser context. A successful test's source and screen captures are in [carts/balloon.wb](carts/balloon.wb), [before](evidence/balloon-before.png) and [after steering](evidence/balloon-after.png). Later AI outputs can differ. The gameplay proof covers the saved example's instruction prefix.
 

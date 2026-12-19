@@ -5,5 +5,5 @@ rattle_binary(
     proved = True,
     # Leave room for the translated runtime inside the 128 MiB player.
     table_space = 16 * 1024 * 1024,
-    deps = ["//library/std"],
+    deps = ["//library/std", "//wonderbit/checks:checks"],
 )

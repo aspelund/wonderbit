@@ -1,0 +1,140 @@
+-- Byte offsets are relative to the beginning of a request or reply.
+from Prim.Native.Nat use ℕ, ◌<◌, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌≤◌
+from std.List use List
+from native.List use get_or
+from Rattle.checks.specs.Costs use memory, estimate
+from Rattle.checks.specs.Sound use Levels
+from Rattle.checks.specs.Screen use Colors
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond, false, true
+from std.Path use ap, refl, sym, subst⁻¹, ◌≡◌, ◌∙◌
+from Rattle.checks.specs.Cpu use State, Bytes, boot, follows, watchdog
+from Rattle.checks.specs.Console use
+    Frame, restore, save, program, tick, tick_correct, tick_unique, display, Correct
+from Rattle.checks.specs.Analysis use limit, limit_le, limit_sound, scan, Good
+
+abbrev pub initial : Bytes → State
+initial q = restore λ i. q (17408 + i)
+
+pub load_correct : (q : Bytes) (i : ℕ) → i < 256 →
+  ((initial q).ram i ≡ q (17408 + i)) × ((initial q).tiles i ≡ q (17664 + i))
+load_correct q i h = grind_qf
+
+abbrev pub pack : Frame → Bytes
+pack f i =
+  cond (ltb i 512) (save f.status.final i)
+  (cond (ltb i 12800) (f.pixels (i - 512))
+  (cond (ltb i 13200) (f.samples (i - 12800))
+  (cond (eqb i 13200) (f.status.cycles % 256)
+  (cond (eqb i 13201) (f.status.cycles / 256) (cond f.status.exhausted 1 0)))))
+
+pub record Encoded (b : Bytes) (f : Frame) : Type 0 where
+  pub ram : (i : ℕ) → i < 256 → b i ≡ f.status.final.ram i
+  pub map : (i : ℕ) → i < 256 → b (256 + i) ≡ f.status.final.tiles i
+  pub pixels : (i : ℕ) → i < 12288 → b (512 + i) ≡ f.pixels i
+  pub audio : (i : ℕ) → i < 400 → b (12800 + i) ≡ f.samples i
+  pub low : b 13200 ≡ f.status.cycles % 256
+  pub high : b 13201 ≡ f.status.cycles / 256
+  pub flag : b 13202 ≡ cond f.status.exhausted 1 0
+
+pub pack_correct : (f : Frame) → Encoded (pack f) f
+pack_correct f = record {
+    ram = λ i h. grind_qf;
+    map = λ i h. grind_qf;
+    pixels = λ i h. grind_qf;
+    audio = λ i h. grind_qf;
+    low = refl; high = refl; flag = refl;
+  }
+
+pub cycles_exact : (b : Bytes) (f : Frame) → Encoded b f →
+    b 13200 + 256 * b 13201 ≡ f.status.cycles
+cycles_exact b f h = omega (h.low, h.high)
+
+pub encoded_unique : (a b : Bytes) (f : Frame) → Encoded a f → Encoded b f →
+    (i : ℕ) → i < 13203 → a i ≡ b i
+encoded_unique a b f ha hb i small =
+  grind_qf (ha.ram i, hb.ram i, ha.map (i - 256), hb.map (i - 256),
+    ha.pixels (i - 512), hb.pixels (i - 512), ha.audio (i - 12800), hb.audio (i - 12800),
+    ha.low, hb.low, ha.high, hb.high, ha.flag, hb.flag)
+
+abbrev pub inspect : Bytes → State → Frame
+inspect rom s = record {
+  status = record { final = s; cycles = limit (program rom); exhausted = false };
+  pixels = display rom s; samples = λ _. 128;
+}
+
+abbrev pub reply : Bool → Bytes → State → ℕ → Frame
+reply true rom s pad = tick rom s pad
+reply false rom s pad = inspect rom s
+
+abbrev pub Valid : Bool → Bytes → State → ℕ → Frame → Type 0
+Valid true rom s pad f = Correct rom s pad f
+Valid false rom s pad f = inspect rom s ≡ f
+
+pub reply_correct : (play : Bool) (rom : Bytes) (s : State) (pad : ℕ) →
+    Valid play rom s pad (reply play rom s pad)
+reply_correct true rom s pad = tick_correct rom s pad
+reply_correct false rom s pad = refl
+
+pub reply_unique : (play : Bool) (rom : Bytes) (s : State) (pad : ℕ) (f : Frame) →
+    Valid play rom s pad f → reply play rom s pad ≡ f
+reply_unique true rom s pad f h = tick_unique h
+reply_unique false rom s pad f h = h
+
+pub cycle_field : (play : Bool) (rom : Bytes) (s : State) (pad : ℕ) →
+    (reply play rom s pad).status.cycles ≤ 256
+cycle_field true rom s pad = (watchdog (follows (program rom) 256 0 (boot s pad))).0
+cycle_field false rom s pad = limit_le (scan (program rom) 256 (λ _. 0) 0)
+
+pub certified : (rom : Bytes) (any s : State) (pad : ℕ) →
+    0 < (inspect rom any).status.cycles → Good (inspect rom any).status.cycles (tick rom s pad).status
+certified rom any s pad = limit_sound (program rom) (boot s pad)
+
+abbrev pub respond : Bytes → Bytes
+respond q = pack (reply (eqb (q 17921) 0) q (initial q) (q 17920))
+
+pub record Contract (q b : Bytes) : Type 0 where
+  pub frame : Frame
+  pub valid : Valid (eqb (q 17921) 0) q (initial q) (q 17920) frame
+  pub bytes : Encoded b frame
+
+pub respond_correct : (q : Bytes) → Contract q (respond q)
+respond_correct q = record {
+  frame = reply (eqb (q 17921) 0) q (initial q) (q 17920);
+  valid = reply_correct (eqb (q 17921) 0) q (initial q) (q 17920);
+  bytes = pack_correct _;
+}
+
+pub wire_unique : (q b : Bytes) → Contract q b → (i : ℕ) → i < 13203 → b i ≡ respond q i
+wire_unique q b claim i small =
+  encoded_unique b (pack claim.frame) claim.frame claim.bytes (pack_correct claim.frame) i small
+    ∙ ap (λ f. pack f i) (sym (reply_unique (eqb (q 17921) 0) q (initial q) (q 17920) claim.frame claim.valid))
+
+-- Contracts on the mutable engine. The mode byte is zero for playback.
+abbrev pub Loaded : List ℕ → List ℕ → ℕ → Type 0
+Loaded q f end = (i : ℕ) → i < end → get_or f i 0 ≡ get_or q (17408 + i) 0
+
+abbrev pub Silent : List ℕ → ℕ → Type 0
+Silent f end = (i : ℕ) → 12800 ≤ i → i < end → get_or f i 0 ≡ 128
+
+abbrev pub Status : List ℕ → ℕ → Type 0
+Status f used = (1 ≤ used) × (used ≤ 256) × (get_or f 13202 0 ≤ 1) ×
+  (get_or f 13202 0 ≡ 1 → used ≡ 256)
+
+abbrev pub Response : List ℕ → List ℕ → Type 0
+Response q f =
+  let cycles = get_or f 13200 0 + 256 * get_or f 13201 0 in
+  Colors f 12800 × (cycles ≤ 256) ×
+  (get_or q 17921 0 ≡ 0 → Status f cycles) × Levels f ×
+  (0 < get_or q 17921 0 → Loaded q f 512 × Silent f 13200 × (get_or f 13202 0 ≡ 0) × (cycles ≡ estimate q))
+
+-- The limit read back from an actual inspection packet bounds every
+-- execution in the model, regardless of controller or starting state.
+pub inspected_bound : (q f : List ℕ) (s : State) (pad : ℕ) →
+   Response q f → 0 < get_or q 17921 0 →
+   let cycles = get_or f 13200 0 + 256 * get_or f 13201 0 in
+   0 < cycles → Good cycles (tick (memory q) s pad).status
+inspected_bound q f s pad h paused pos =
+  let exact = (h.4 paused).3 in
+  subst⁻¹ (λ n. Good n (tick (memory q) s pad).status) exact
+    (limit_sound (program (memory q)) (boot s pad) (omega (exact)))

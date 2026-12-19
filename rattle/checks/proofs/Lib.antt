@@ -1,0 +1,139 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from native.Bits use bit_and-two-pow-sub-one
+from Prim.Native.Nat use ℕ, bit_and, ◌+◌, ◌-◌, ◌*◌, ◌%◌, ◌≤◌
+from std.Path use ◌≡◌
+from Rattle.checks.specs.Sound use Samples, in_range
+from native.Nat use mul-suc
+from Rattle.checks.specs.Costs use start, step, done
+from Rattle.core.specs.Lemmas.Lists use at_replicate
+use Rattle.checks.crate.needs as needs
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from native.List use length-set, get_elem?-eq-get_or, get_or-set-ne, get_or-set_same
+
+pub engine-arithmetic-returns {𝓁} : needs.engine-arithmetic-returns-goal {𝓁}
+engine-arithmetic-returns known =
+    grind_qf (bit_and-two-pow-sub-one 3 known.args.y, bit_and-two-pow-sub-one 8 known.after-if-op-eq3.v)
+
+increment : (i j start pitch p : ℕ) → 12800 ≤ i → j ≡ i + 1 →
+    p ≡ (start + pitch * (i - 12800)) % 4096 →
+    bit_and (p + pitch) 4095 ≡ (start + pitch * (j - 12800)) % 4096
+increment i j start pitch p h next current =
+    grind_qf (bit_and-two-pow-sub-one 12 (p + pitch), mul-suc pitch (i - 12800))
+
+pub engine-mix-loop-i-init {𝓁} : needs.engine-mix-loop-i-init-goal {𝓁}
+engine-mix-loop-i-init known =
+    (omega, omega, omega, omega, grind_qf, grind_qf, λ j lo hi. absurd omega, λ j outside. grind_qf)
+
+pub engine-mix-loop-i-preserved {𝓁} : needs.engine-mix-loop-i-preserved-goal {𝓁}
+engine-mix-loop-i-preserved known =
+    let l = known.loop-i in
+    let step = increment l.i known.i.result in
+    (omega, omega, grind_qf (bit_and-two-pow-sub-one 12 (l.p + known.a.result)),
+     grind_qf (bit_and-two-pow-sub-one 12 (l.t + known.b.result)),
+     step known.p.result known.a.result l.p l.invariant.0 grind_qf l.invariant.4,
+     step known.t.result known.b.result l.t l.invariant.0 grind_qf l.invariant.5,
+     λ j lo hi. grind (l.invariant.6 j, get_or-set-ne, get_or-set_same,
+       get_elem?-eq-get_or {A = ℕ} known.args.f.old 0,
+       bit_and-two-pow-sub-one 6 known.element-f-5.value, bit_and-two-pow-sub-one 6 known.element-f-6.value),
+     λ j outside. grind (l.invariant.7 j outside, get_or-set-ne))
+
+pub engine-mix-returns {𝓁} : needs.engine-mix-returns-goal {𝓁}
+engine-mix-returns known =
+    let l = known.loop-i in
+    let samples : Samples known.args.f.old known.args.f.new 13200 =
+       λ j lo hi. grind (l.invariant.6 j lo, get_or-set-ne) in
+    (grind (length-set, get_elem?-eq-get_or {A = ℕ} known.args.f.old 0, get_or-set-ne, get_or-set_same),
+     grind (length-set, get_elem?-eq-get_or {A = ℕ} known.args.f.old 0, get_or-set-ne, get_or-set_same),
+     samples,
+     grind (l.invariant.7 246, length-set, get_elem?-eq-get_or {A = ℕ} _ 0,
+       get_or-set-ne, get_or-set_same, bit_and-two-pow-sub-one 8 (known.element-f-9.value + 1)),
+     λ j outside clock phase. grind (l.invariant.7 j outside, get_or-set-ne),
+     in_range known.args.f.old known.args.f.new samples)
+
+pub engine-background-loop-x-2-preserved {𝓁} : needs.engine-background-loop-x-2-preserved-goal {𝓁}
+engine-background-loop-x-2-preserved known =
+    let painted = known.loop-x-2.invariant.3 in
+    (grind_qf, grind_qf, grind_qf,
+     (λ j lo hi. grind (painted.0 j lo, get_or-set-ne, get_or-set_same,
+        bit_and-two-pow-sub-one 4 known.element-q.value),
+      λ j outside. grind (painted.1 j outside, get_or-set-ne)))
+
+pub engine-sprites-loop-i-preserved {𝓁} : needs.engine-sprites-loop-i-preserved-goal {𝓁}
+engine-sprites-loop-i-preserved known =
+    let painted = known.loop-i.invariant.1 in
+    (grind_qf,
+     (λ j lo hi. grind (painted.0 j lo hi, get_or-set-ne, get_or-set_same,
+        bit_and-two-pow-sub-one 4 known.element-q.value),
+      λ j outside. grind (painted.1 j outside, get_or-set-ne)))
+
+pub engine-respond-loop-i-preserved {𝓁} : needs.engine-respond-loop-i-preserved-goal {𝓁}
+engine-respond-loop-i-preserved known =
+    (grind_qf, λ j small. grind (known.loop-i.invariant.1 j,
+        get_elem?-eq-get_or {A = ℕ} known.args.q.now 0, get_or-set-ne, get_or-set_same))
+
+pub engine-respond-loop-i-else-q-eq0-init {𝓁} : needs.engine-respond-loop-i-else-q-eq0-init-goal {𝓁}
+engine-respond-loop-i-else-q-eq0-init known =
+    (omega, omega, λ j small. grind (known.loop-i.invariant.1 j, get_or-set-ne),
+     λ j lo hi. absurd omega, grind (get_or-set_same))
+
+pub engine-respond-loop-i-else-q-eq0-preserved {𝓁} : needs.engine-respond-loop-i-else-q-eq0-preserved-goal {𝓁}
+engine-respond-loop-i-else-q-eq0-preserved known =
+    let inv = known.loop-i-else-q-eq0.invariant in
+    (grind_qf, grind_qf,
+     λ j small. grind (inv.2 j small, get_or-set-ne),
+     λ j lo hi. grind (inv.3 j lo, get_or-set-ne, get_or-set_same),
+     grind (get_or-set-ne))
+
+pub engine-respond-returns {𝓁} : needs.engine-respond-returns-goal {𝓁}
+engine-respond-returns known =
+    let bg = known.background.ensures.value.1 in
+    let fg = known.sprites.ensures.value.1 in
+    let mask = bit_and-two-pow-sub-one 8 known.if-q-eq0.cycles in
+    let mode = get_elem?-eq-get_or {A = ℕ} known.args.q.now 0 {n = 17921} omega in
+    (known.sprites.ensures.value.0,
+     grind (bg 13200, bg 13201, fg 13200, fg 13201, mask, length-set, get_or-set-ne, get_or-set_same),
+     λ play. grind (bg 13200, bg 13201, fg 13200, fg 13201, bg 13202, fg 13202,
+       mode, mask, length-set, get_or-set-ne, get_or-set_same),
+     λ j lo hi. grind (bg j, fg j, mode, get_or-set-ne),
+     λ paused. (λ j small. grind (bg j, fg j, mode, get_or-set-ne),
+                λ j lo hi. grind (bg j, fg j, mode, get_or-set-ne),
+                grind (bg 13202, fg 13202, mode, get_or-set-ne),
+                grind (bg 13200, bg 13201, fg 13200, fg 13201, mode, mask, length-set, get_or-set-ne, get_or-set_same)))
+
+pub engine-execute-loop-used-init {𝓁} : needs.engine-execute-loop-used-init-goal {𝓁}
+engine-execute-loop-used-init known = grind (get_or-set-ne)
+
+pub engine-execute-loop-used-preserved {𝓁} : needs.engine-execute-loop-used-preserved-goal {𝓁}
+engine-execute-loop-used-preserved known =
+    grind (get_or-set-ne, bit_and-two-pow-sub-one 8 (known.loop-used.pc + 1))
+
+pub engine-execute-returns {𝓁} : needs.engine-execute-returns-goal {𝓁}
+engine-execute-returns known = grind (get_or-set_same)
+
+pub engine-respond-execute-used-requires {𝓁} : needs.engine-respond-execute-used-requires-goal {𝓁}
+engine-respond-execute-used-requires known = grind (get_or-set_same)
+
+pub engine-limit-loop-pc-init {𝓁} : needs.engine-limit-loop-pc-init-goal {𝓁}
+engine-limit-loop-pc-init known =
+    (omega, λ i v small found. grind_qf (at_replicate {A = ℕ} 256 i 0 small), start known.args.q.now)
+
+pub engine-limit-loop-pc-preserved {𝓁} : needs.engine-limit-loop-pc-preserved-goal {𝓁}
+engine-limit-loop-pc-preserved known =
+    let l = known.loop-pc in
+    let pc = known.pc.result in
+    (omega, λ i v small found.
+       grind (length-set, get_elem?-eq-get_or {A = ℕ} l.table 0 {n = i} omega,
+          get_elem?-eq-get_or {A = ℕ} _ 0, get_or-set-ne, get_or-set_same),
+     step known.args.q.now l.table l.pc pc known.after-if-op-gt0.cost omega omega omega l.invariant.2
+       (grind (bit_and-two-pow-sub-one 8 (pc + 1), get_elem?-eq-get_or {A = ℕ} known.args.q.now 0,
+          get_elem?-eq-get_or {A = ℕ} l.table 0)))
+
+pub engine-limit-returns {𝓁} : needs.engine-limit-returns-goal {𝓁}
+engine-limit-returns known =
+    let l = known.loop-pc in
+    let value = known.element-table.value in
+    let small = l.invariant.1 0 value omega known.element-table.is in
+    (omega (small), done known.args.q.now l.table l.pc value omega l.invariant.2
+       (grind (get_elem?-eq-get_or {A = ℕ} l.table 0)) (omega (small)))

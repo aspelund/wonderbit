@@ -1,0 +1,82 @@
+-- Refinement of the in-place backwards pass. At each loop head, scanning
+-- the remaining prefix would give the same answer as scanning the whole bank.
+from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
+from std.List use List
+from std.Path use ap, refl, subst, fun_ext, ◌≡◌, ◌∙◌
+from native.List use
+    get_or, set, length, replicate, length-replicate, get_or-replicate, get_or-eq_default,
+    get_or-set-ne, get_or-set_same
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond, false, true, ◌||◌
+from Rattle.checks.specs.Cpu use Bytes, Ins, decode, halt, change, branch, jump, successor, update, holds
+from Rattle.checks.specs.Analysis use extend, price, scan, analyze, limit
+from Rattle.checks.specs.Console use program, code
+
+abbrev pub memory : List ℕ → Bytes
+memory xs i = get_or xs i 0
+
+abbrev pub Remaining : List ℕ → List ℕ → ℕ → Type 0
+Remaining q t n =
+  let p = program (memory q) in
+  scan p n (memory t) ≡ scan p 256 (λ _. 0)
+
+pub start : (q : List ℕ) → Remaining q (replicate 256 0) 256
+start q = ap (scan (program (memory q)) 256) {x = memory (replicate 256 0)} {y = λ _. 0} (fun_ext λ i.
+    grind (get_or-replicate {A = ℕ} 0 0 {i = i} 256, length-replicate {A = ℕ} 256 0,
+      get_or-eq_default {A = ℕ} (replicate 256 0) 0 {n = i}))
+
+abbrev pub cost : Bytes → ℕ → ℕ → ℕ → ℕ → ℕ
+cost t pc op a c =
+  let next = cond (eqb op 15) a (successor pc) in
+  let alt = cond (ltb op 16 || ltb 21 op) next c in
+  cond (eqb op 0 || ltb 26 op) 1 (extend (t next) (t alt))
+
+cases : (t : Bytes) (pc a c : ℕ) (stop go other : Bool) (x y : Ins) →
+    price t pc x ≡ extend (t (successor pc)) (t (successor pc)) →
+    price t pc y ≡ extend (t c) (t (successor pc)) →
+    (go ≡ true → other ≡ true) →
+    price t pc (cond stop halt (cond go (jump a) (cond other x y))) ≡
+      cond stop 1 (extend (t (cond go a (successor pc)))
+        (t (cond other (cond go a (successor pc)) c)))
+cases t pc a c true go other x y h k hyp = refl
+cases t pc a c false true true x y h k hyp = refl
+cases t pc a c false true false x y h k hyp = grind_qf
+cases t pc a c false false true x y h k hyp = h
+cases t pc a c false false false x y h k hyp = grind_qf
+
+decoded : (t : Bytes) (pc op a b c : ℕ) →
+    price t pc (decode op a b c) ≡ cost t pc op a c
+decoded t pc op a b c =
+  cases t pc a c (eqb op 0 || ltb 26 op) (eqb op 15) (ltb op 16 || ltb 21 op)
+    (change (update op a b))
+    (branch (λ s. holds op (s.ram a) (cond (ltb op 19) (s.ram b) b)) c)
+    refl refl grind_qf
+
+abbrev pub slot : List ℕ → List ℕ → ℕ → ℕ
+slot q t pc =
+  let i = pc * 4 in
+  cost (memory t) pc (memory q i) (memory q (i + 1)) (memory q (i + 3))
+
+slot_price : (q t : List ℕ) (pc : ℕ) → pc < 256 →
+  price (memory t) pc (program (memory q) pc) ≡ slot q t pc
+slot_price q t pc small =
+  let read = code (memory q) in
+  let i = pc * 4 in
+  decoded (memory t) pc (read i) (read (i + 1)) (read (i + 2)) (read (i + 3)) ∙ grind_qf
+
+pub step : (q t : List ℕ) (n pc value : ℕ) → n ≡ suc pc → pc < 256 → pc < length t →
+    Remaining q t n → value ≡ slot q t pc → Remaining q (set t pc value) pc
+step q t n pc value next small valid h same =
+  let p = program (memory q) in
+  let equality : memory (set t pc value) ≡ analyze p (memory t) pc =
+    fun_ext λ i. grind (get_or-set-ne t pc i value 0, get_or-set_same t pc value 0 valid, slot_price q t pc small) in
+  ap (scan p pc) equality ∙ subst (Remaining q t) next h
+
+pub done : (q t : List ℕ) (n value : ℕ) → n ≡ 0 → Remaining q t n → value ≡ memory t 0 →
+    value ≤ 256 → value ≡ limit (program (memory q))
+done q t n value stop h same small =
+  let zero_entry = ap (λ table. table 0) (subst (Remaining q t) stop h) in
+  grind_qf (zero_entry)
+
+abbrev pub estimate : List ℕ → ℕ
+estimate q = limit (program (memory q))

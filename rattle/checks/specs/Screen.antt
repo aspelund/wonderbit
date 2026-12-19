@@ -1,0 +1,68 @@
+from Prim.Native.Nat use ℕ, suc, zero, ◌<◌, ◌≤◌, ◌*◌, ◌+◌, ◌-◌, ◌%◌, ◌/◌
+from native.List use get_or
+from std.List use List
+from native.Bool use eqb, ltb
+from std.Bool use cond, ◌||◌
+from std.Path use refl, ◌≡◌
+from Rattle.checks.specs.Cpu use State, Bytes
+
+abbrev pub texel : Bytes → ℕ → ℕ → ℕ → ℕ
+texel rom tile x y = rom (1024 + tile * 64 + y % 8 * 8 + x % 8) % 16
+
+pub pattern_address : (tile x y : ℕ) → tile < 256 →
+  1024 + tile * 64 + y % 8 * 8 + x % 8 < 17408
+pattern_address tile x y h = omega
+
+pub map_address : (x y : ℕ) → y % 128 / 8 * 16 + x % 128 / 8 < 256
+map_address x y = omega
+
+abbrev pub backdrop : Bytes → State → ℕ → ℕ → ℕ
+backdrop rom s x y =
+  let u = (x + s.ram 240) % 128 in
+  let v = (y + s.ram 241) % 128 in
+  texel rom (s.tiles (v / 8 * 16 + u / 8)) u v
+
+abbrev pub layer : Bytes → State → ℕ → ℕ → ℕ → ℕ
+layer rom s x y i =
+  let a = 192 + i * 3 in
+  let l = s.ram a in
+  let t = s.ram (a + 1) in
+  let tile = s.ram (a + 2) in
+  cond (eqb tile 0 || ltb x l || ltb (l + 7) x || ltb y t || ltb (t + 7) y)
+    0 (texel rom tile (x - l) (y - t))
+
+pub slot_address : (i : ℕ) → i < 16 → 192 + i * 3 + 2 < 240
+slot_address i h = omega
+
+-- Ascending painter and descending search with early exit.
+abbrev pub paint : Bytes → ℕ → ℕ → ℕ
+paint ink base zero = base
+paint ink base (suc n) = cond (eqb (ink n) 0) (paint ink base n) (ink n)
+
+abbrev pub front : Bytes → ℕ → ℕ → ℕ
+front ink base zero = base
+front ink base (suc n) = cond (ltb 0 (ink n)) (ink n) (front ink base n)
+
+pub pixel_correct : (ink : Bytes) (base n : ℕ) → front ink base n ≡ paint ink base n
+pixel_correct ink base zero = refl
+pixel_correct ink base (suc n) = grind_qf (pixel_correct ink base n)
+
+pub palette : (ink : Bytes) (base n : ℕ) → base < 16 →
+  ((i : ℕ) → ink i < 16) → paint ink base n < 16
+palette ink base zero bg h = bg
+palette ink base (suc n) bg h = grind_qf (h n, palette ink base n bg h)
+
+abbrev pub pixel : Bytes → State → ℕ → ℕ → ℕ
+pixel rom s x y = paint (layer rom s x y) (backdrop rom s x y) 16
+
+pub pixel_range : (rom : Bytes) (s : State) (x y : ℕ) → pixel rom s x y < 16
+pixel_range rom s x y = palette (layer rom s x y) (backdrop rom s x y) 16 omega λ i. grind_qf
+
+-- The mutable renderer may only touch pixels. It has initialized every
+-- pixel before end, including when a scanline starts inside a tile.
+abbrev pub Colors : List ℕ → ℕ → Type 0
+Colors f end = (i : ℕ) → 512 ≤ i → i < end → get_or f i 0 < 16
+
+abbrev pub Painted : List ℕ → List ℕ → ℕ → Type 0
+Painted old new end = Colors new end ×
+  ((i : ℕ) → (512 ≤ i → 12800 ≤ i) → get_or new i 0 ≡ get_or old i 0)

@@ -19,25 +19,34 @@ tmp=$(mktemp -d out/proving.XXXXXXXX)
 package="$workspace/wonderbit"
 mkdir "$package" || { rmdir "$tmp"; exit 1; }
 trap 'rm -rf -- "$tmp" "$package"' EXIT
-mkdir -p "$package/src/stream"
-sha256sum proved/{BUILD.bazel,main.rt,stream.rt,build.sh,proofs/Lib.antt} src/engine.rt > "$tmp/SHA256SUMS"
+mkdir "$package/src"
+source proved/inputs.sh
+sha256sum "${inputs[@]}" > "$tmp/SHA256SUMS"
+# Test-only inputs are checked at build time. The player runs without the cartridges.
+sha256sum checks/{fixtures.mjs,src/tests.rt} ../web/assembler.mjs ../carts/*.wb > "$tmp/test-inputs"
 cp proved/BUILD.bazel "$package/"
 mkdir "$package/proofs"
 cp proved/proofs/Lib.antt "$package/proofs/"
 cp proved/{main,stream}.rt "$package/src/"
-cp src/engine.rt "$package/src/stream/"
+./checks/stage.sh "$package/checks"
 (
   cd "$workspace"
   # checked=off disables importing pre-checked library results. Rattle runs
   # the checks locally. A single Bazel job still uses multiple AnTT threads.
-  bazel --nosystem_rc --nohome_rc --host_jvm_args=-Xmx768m build \
-    --jobs=1 --define checked=off --nokeep_going --color=no --curses=no \
-    --show_progress_rate_limit=15 //wonderbit:wonderbit
+  run_bazel() {
+    local cmd=$1
+    shift
+    bazel --nosystem_rc --nohome_rc --host_jvm_args=-Xmx768m "$cmd" \
+      --jobs=1 --define checked=off --nokeep_going --color=no --curses=no \
+      --show_progress_rate_limit=15 "$@"
+  }
+  run_bazel build //wonderbit:wonderbit
+  run_bazel test //wonderbit/checks:console_test --test_output=all --nocache_test_results
   cd bazel-bin/wonderbit
   cmp wonderbit.verdict wonderbit
 )
-sha256sum --quiet -c "$tmp/SHA256SUMS"
-cmp src/engine.rt "$package/src/stream/engine.rt"
+sha256sum --quiet -c "$tmp/SHA256SUMS" "$tmp/test-inputs"
+node checks/annotate.mjs | cmp - "$package/checks/src/engine.rt"
 install -m 755 "$workspace/bazel-bin/wonderbit/wonderbit.verdict" "$tmp/wonderbit"
 digest=$(sha256sum "$tmp/wonderbit")
 echo "${digest%% *}  out/proved/wonderbit" >> "$tmp/SHA256SUMS"

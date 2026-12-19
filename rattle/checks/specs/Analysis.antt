@@ -1,0 +1,86 @@
+-- Zero denotes an unknown cost. A positive entry must cover BOTH ways
+-- out of a branch, independently of RAM and the controller.
+from Prim.Native.Nat use ℕ, max, zero, suc, ◌<◌, ◌≤◌
+from native.Bool use eqb, leb
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.Path use ◌≡◌, refl
+from Rattle.checks.specs.Cpu use
+    Bytes, State, Ins, halt, jump, branch, change, Program, Eval, Result,
+    successor, step, run, write, more
+
+abbrev pub extend : ℕ → ℕ → ℕ
+extend a b = cond (eqb a 0 || eqb b 0) 0 (suc (max a b))
+
+abbrev pub price : Bytes → ℕ → Ins → ℕ
+price t pc halt = 1
+price t pc (jump a) = extend (t a) (t a)
+price t pc (branch test a) = extend (t a) (t (successor pc))
+price t pc (change f) = extend (t (successor pc)) (t (successor pc))
+
+abbrev pub Good : ℕ → Result → Type 0
+Good limit r = (r.cycles ≤ limit) × (r.exhausted ≡ false)
+
+abbrev pub Safe : Eval → Bytes → ℕ → Type 0
+Safe k t n = (pc : ℕ) (s : State) → 0 < t pc → t pc ≤ n → Good (t pc) (k pc s)
+
+abbrev pub Sound : Program → Bytes → Type 0
+Sound p t = (n : ℕ) → Safe (run p n) t n
+
+cheaper : (t : Bytes) (a b : ℕ) (d : Bool) →
+    (0 < extend (t a) (t b)) →
+    (0 < t (cond d a b)) × (t (cond d a b) < extend (t a) (t b))
+cheaper t a b true h = grind_qf
+cheaper t a b false h = grind_qf
+
+via : (k : Eval) (t : Bytes) (n : ℕ) → Safe k t n →
+    (a b : ℕ) (d : Bool) (s : State) →
+    0 < extend (t a) (t b) → extend (t a) (t b) ≤ suc n →
+    Good (extend (t a) (t b)) (more (k (cond d a b) s))
+via k t n ih a b d s pos small =
+  let h = cheaper t a b d pos in
+  let done = ih (cond d a b) s h.0 (omega (h.1)) in
+  (omega (done.0, h.1), done.1)
+
+step_bound : (k : Eval) (t : Bytes) (n : ℕ) → Safe k t n →
+    (pc : ℕ) (s : State) (x : Ins) → 0 < price t pc x → price t pc x ≤ suc n →
+    Good (price t pc x) (step k pc s x)
+step_bound k t n ih pc s halt pos small = (omega, refl)
+step_bound k t n ih pc s (jump a) pos small = via k t n ih a a true s pos small
+step_bound k t n ih pc s (branch test a) pos small = via k t n ih a (successor pc) (test s) s pos small
+step_bound k t n ih pc s (change f) pos small = via k t n ih (successor pc) (successor pc) true (f s) pos small
+
+abbrev pub analyze : Program → Bytes → ℕ → Bytes
+analyze p t pc = write t pc (price t pc (p pc))
+
+new_bound : (p : Program) (t : Bytes) → Sound p t → (n pc : ℕ) (s : State) →
+    0 < price t pc (p pc) → price t pc (p pc) ≤ n → Good (price t pc (p pc)) (run p n pc s)
+new_bound p t sound zero pc s pos small = absurd omega
+new_bound p t sound (suc n) pc s pos small = step_bound (run p n) t n (sound n) pc s (p pc) pos small
+
+pub preserves : (p : Program) (t : Bytes) (addr : ℕ) → Sound p t → Sound p (analyze p t addr)
+preserves p t addr sound n pc s pos small =
+  grind_qf (new_bound p t sound n pc s, sound n pc s)
+
+abbrev pub scan : Program → ℕ → Bytes → Bytes
+scan p zero t = t
+scan p (suc k) t = scan p k (analyze p t k)
+
+pub sound_fold : (p : Program) (n : ℕ) (t : Bytes) → Sound p t → Sound p (scan p n t)
+sound_fold p zero t ih = ih
+sound_fold p (suc k) t ih = sound_fold p k (analyze p t k) (preserves p t k ih)
+
+abbrev pub cap : ℕ → ℕ
+cap k = cond (leb k 256) k 0
+
+pub limit_le : (k : ℕ) → cap k ≤ 256
+limit_le k = grind_qf
+
+certify : (p : Program) (t : Bytes) → Sound p t → (s : State) →
+    0 < cap (t 0) → Good (cap (t 0)) (run p 256 0 s)
+certify p t sound s pos = grind_qf (sound 256 0 s)
+
+abbrev pub limit : Program → ℕ
+limit p = cap (scan p 256 (λ _. 0) 0)
+
+pub limit_sound : (p : Program) (s : State) → 0 < limit p → Good (limit p) (run p 256 0 s)
+limit_sound p = certify p (scan p 256 (λ _. 0)) (sound_fold p 256 (λ _. 0) λ n pc s pos. absurd omega)

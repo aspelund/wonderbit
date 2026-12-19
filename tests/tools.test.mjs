@@ -5,6 +5,7 @@ import { edit, workbench } from '../web/editor.mjs'
 import { Player } from '../web/player.mjs'
 import { serialize, deserialize } from '../web/library.mjs'
 import { request, parse, REQUEST } from '../web/protocol.mjs'
+import { engine, checked } from './runtime.mjs'
 import { consoleServer } from '../server.mjs'
 
 test('assembler resolves constants, forward jumps, uppercase, compact maps and hygienic labels', () => {
@@ -141,11 +142,12 @@ test('watchdog hits and stale drafts leave the active game untouched', async () 
 
 test('server streams native frames and only accepts bounded same-origin requests', async t => {
   let profile
-  const server=consoleServer(async (_,params) => { profile=params; return [200,{sdp:'answer'}] })
+  const server=consoleServer(async (_,params) => { profile=params; return [200,{sdp:'answer'}] }, engine, checked)
   await new Promise(resolve => server.listen(0,'127.0.0.1',resolve))
   t.after(() => server.close())
   const url = 'http://127.0.0.1:' + server.address().port
-  assert.match(await (await fetch(url)).text(), /<body data-engine="rust" data-checked="false">/)
+  const tag = engine === 'lean' ? '<body>' : `<body data-engine="${engine}" data-checked="${checked}">`
+  assert.ok((await (await fetch(url)).text()).includes(tag))
   const send=(path,body,origin=url,type='application/octet-stream') =>
     fetch(url+path,{method:'POST',headers:{origin,'Content-Type':type},body})
   const c=assemble('set 0 15\nend')

@@ -1,0 +1,15 @@
+load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "checks",
+    proved = True,
+    deps = ["//library/std"],
+)
+
+rattle_test(
+    name = "console_test",
+    size = "small",
+    crate = ":checks",
+    proved = True,
+    table_space = 16 * 1024 * 1024,
+)

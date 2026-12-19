@@ -1,0 +1,139 @@
+-- Byte addresses, two banks and four-byte instruction slots. Arithmetic is
+-- on mathematical naturals, with reduction at the byte boundaries.
+from Prim.Native.Nat use ℕ, bit_and, bit_or, bit_xor, suc, zero, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌^◌, ◌%◌, ◌<◌, ◌≤◌
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond, false, true, not, ◌||◌
+from std.Path use refl, ap, ◌≡◌, ◌∙◌
+
+abbrev pub Bytes : Type 0
+Bytes = ℕ → ℕ
+
+abbrev pub write : Bytes → ℕ → ℕ → Bytes
+write mem addr value i = cond (eqb addr i) value (mem i)
+
+pub write_correct : (m : Bytes) (a b v : ℕ) →
+    ((a ≡ b) → write m a v b ≡ v) × ((a < b) → write m a v b ≡ m b) × ((b < a) → write m a v b ≡ m b)
+write_correct m a b v = grind_qf
+
+pub record State : Type 0 where
+  pub ram : Bytes
+  pub tiles : Bytes
+
+abbrev pub regs : State → Bytes → State
+regs s r = record { ram = r; tiles = s.tiles }
+
+abbrev pub boot : State → ℕ → State
+boot s pad = regs s (write s.ram 247 pad)
+
+pub data Ins : Type 0 where
+  halt : Ins
+  jump : ℕ → Ins
+  branch : (State → Bool) → ℕ → Ins
+  change : (State → State) → Ins
+
+abbrev pub Program : Type 0
+Program = ℕ → Ins
+
+abbrev pub math : ℕ → ℕ → ℕ → ℕ
+math op x y =
+  cond (eqb op 3 || eqb op 4) ((x + y) % 256)
+  (cond (eqb op 5) ((x + 256 - y) % 256)
+  (cond (eqb op 6 || eqb op 23) (bit_and x y)
+  (cond (eqb op 7 || eqb op 24) (bit_or x y)
+  (cond (eqb op 8 || eqb op 25) (bit_xor x y)
+  (cond (eqb op 9) ((x * 2 ^ (y % 8)) % 256)
+  (cond (eqb op 10) (x / 2 ^ (y % 8)) ((x * y) % 256)))))))
+
+abbrev pub holds : ℕ → ℕ → ℕ → Bool
+holds op x y =
+  cond (eqb op 16 || eqb op 19) (eqb x y)
+  (cond (eqb op 17 || eqb op 20) (not (eqb x y)) (ltb x y))
+
+abbrev pub update : ℕ → ℕ → ℕ → State → State
+update op a b s =
+  let r = s.ram in
+  let rhs = cond (eqb op 3 || eqb op 5 || eqb op 8 || eqb op 22 || eqb op 23 || eqb op 24) (r b) b in
+  let value = cond (eqb op 1) b (cond (eqb op 2) (r b)
+    (cond (eqb op 11) (r (r b)) (cond (eqb op 13) (s.tiles (r b)) (math op (r a) rhs)))) in
+  cond (eqb op 14) (record { ram = r; tiles = write s.tiles (r a) (r b) })
+    (cond (eqb op 12) (regs s (write r (r a) (r b))) (regs s (write r a value)))
+
+abbrev pub decode : ℕ → ℕ → ℕ → ℕ → Ins
+decode op a b c =
+  cond (eqb op 0 || ltb 26 op) halt
+  (cond (eqb op 15) (jump a)
+  (cond (ltb op 16 || ltb 21 op) (change (update op a b))
+    (branch (λ s. holds op (s.ram a) (cond (ltb op 19) (s.ram b) b)) c)))
+
+abbrev pub fetch : Bytes → Program
+fetch rom pc =
+  let i = pc * 4 in decode (rom i) (rom (i + 1)) (rom (i + 2)) (rom (i + 3))
+
+abbrev pub successor : ℕ → ℕ
+successor pc = (pc + 1) % 256
+
+pub record Result : Type 0 where
+  pub final : State
+  pub cycles : ℕ
+  pub exhausted : Bool
+
+abbrev pub end : State → Result
+end s = record { final = s; cycles = 1; exhausted = false }
+
+abbrev pub timeout : State → Result
+timeout s = record { final = s; cycles = 0; exhausted = true }
+
+abbrev pub more : Result → Result
+more r = record { final = r.final; cycles = suc r.cycles; exhausted = r.exhausted }
+
+abbrev pub Eval : Type 0
+Eval = ℕ → State → Result
+
+abbrev pub step : Eval → ℕ → State → Ins → Result
+step k pc s halt = end s
+step k pc s (jump a) = more (k a s)
+step k pc s (branch pred a) = more (k (cond (pred s) a (successor pc)) s)
+step k pc s (change f) = more (k (successor pc) (f s))
+
+abbrev pub run : Program → ℕ → Eval
+run p zero pc s = timeout s
+run p (suc n) pc s = step (run p n) pc s (p pc)
+
+-- An independent inductive description of a valid finite execution.
+pub data Runs (p : Program) : ℕ → ℕ → State → Result → Type 0 where
+  out : (pc : ℕ) (s : State) → Runs p 0 pc s (timeout s)
+  stop : {n pc : ℕ} {s : State} → p pc ≡ halt → Runs p (suc n) pc s (end s)
+  goto : {n pc a : ℕ} {s : State} {r : Result} →
+    p pc ≡ jump a → Runs p n a s r → Runs p (suc n) pc s (more r)
+  take : {n pc a : ℕ} {s : State} {r : Result} {test : State → Bool} →
+    p pc ≡ branch test a → Runs p n (cond (test s) a (successor pc)) s r → Runs p (suc n) pc s (more r)
+  writeback : {n pc : ℕ} {s : State} {r : Result} {f : State → State} →
+    p pc ≡ change f → Runs p n (successor pc) (f s) r → Runs p (suc n) pc s (more r)
+
+next_ok : (p : Program) (n pc : ℕ) (s : State) →
+    ((j : ℕ) (u : State) → Runs p n j u (run p n j u)) →
+    (x : Ins) → p pc ≡ x → Runs p (suc n) pc s (step (run p n) pc s x)
+next_ok p n pc s ih halt h = stop h
+next_ok p n pc s ih (jump a) h = goto h (ih a s)
+next_ok p n pc s ih (branch t a) h = take h (ih (cond (t s) a (successor pc)) s)
+next_ok p n pc s ih (change f) h = writeback h (ih (successor pc) (f s))
+
+pub follows : (p : Program) (n pc : ℕ) (s : State) → Runs p n pc s (run p n pc s)
+follows p zero pc s = out pc s
+follows p (suc n) pc s = next_ok p n pc s (follows p n) (p pc) refl
+
+pub unique : {p : Program} {n pc : ℕ} {s : State} {r : Result} →
+    Runs p n pc s r → run p n pc s ≡ r
+unique (out pc s) = refl
+unique {p} {n = suc n} {pc} {s} (stop h) = ap (step (run p n) pc s) h
+unique {p} {n = suc n} {pc} {s} (goto h next) = ap (step (run p n) pc s) h ∙ ap more (unique next)
+unique {p} {n = suc n} {pc} {s} (take h next) = ap (step (run p n) pc s) h ∙ ap more (unique next)
+unique {p} {n = suc n} {pc} {s} (writeback h next) = ap (step (run p n) pc s) h ∙ ap more (unique next)
+
+pub watchdog : {p : Program} {n pc : ℕ} {s : State} {r : Result} →
+    Runs p n pc s r → (r.cycles ≤ n) × (0 < n → 0 < r.cycles) × (r.exhausted ≡ true → r.cycles ≡ n)
+watchdog (out pc s) = grind_qf
+watchdog (stop h) = grind_qf
+watchdog (goto h next) = grind_qf (watchdog next)
+watchdog (take h next) = grind_qf (watchdog next)
+watchdog (writeback h next) = grind_qf (watchdog next)

@@ -1,0 +1,66 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from std.Path use ◌≡◌
+from Rattle.checks.specs.Costs use Remaining
+from Rattle.checks.specs.Screen use Painted
+from Rattle.checks.specs.Sound use Samples, Outside
+from Rattle.checks.specs.Wire use Loaded, Silent
+from native.List use get_elem?, get_or
+from RattleGenerated.Prelude use Some
+from Rattle.checks.crate.given use
+  engine-execute-given, engine-respond-given, engine-limit-given, engine-mix-given,
+  engine-sprites-given, engine-background-given
+
+abbrev pub engine-execute {𝓁} : engine-execute-given {𝓁, _}
+engine-execute = record {
+  loop-used = λ h. (h.pc < 256) × (h.used ≤ 256) × (get_or h.f.old 13202 0 ≡ 0);
+  loop-used-measure = λ h. 256 - h.used;
+}
+
+abbrev pub engine-respond {𝓁} : engine-respond-given {𝓁, _}
+engine-respond = record {
+  loop-i = λ h. (h.i ≤ 512) × Loaded h.q.now h.f.old h.i;
+  loop-i-measure = λ h. 512 - h.i;
+  loop-i-else-q-eq0 = λ h. (12800 ≤ h.i) × (h.i ≤ 13200) ×
+    Loaded h.q.now h.f.old 512 × Silent h.f.old h.i × (get_or h.f.old 13202 0 ≡ 0);
+  loop-i-else-q-eq0-measure = λ h. 13200 - h.i;
+}
+
+abbrev pub engine-mix {𝓁} : engine-mix-given {𝓁, _}
+engine-mix = record {
+  loop-i = λ h. (12800 ≤ h.i) × (h.i ≤ 13200) × (h.p < 4096) × (h.t < 4096) ×
+    (h.p ≡ (h.p-initial + h.a * (h.i - 12800)) % 4096) ×
+    (h.t ≡ (h.t-initial + h.b * (h.i - 12800)) % 4096) ×
+    Samples h.args.f.old h.f.old h.i × Outside h.args.f.old h.f.old;
+  loop-i-measure = λ h. 13200 - h.i;
+}
+
+abbrev pub engine-sprites {𝓁} : engine-sprites-given {𝓁, _}
+engine-sprites = record {
+  loop-a = λ h. (h.a ≤ 242) × Painted h.args.f.old h.f.old 12800;
+  loop-a-measure = λ h. 240 - h.a;
+  loop-j = λ h. (h.j ≤ 8) × Painted h.args.f.old h.f.old 12800;
+  loop-j-measure = λ h. 8 - h.j;
+  loop-i = λ h. (h.i ≤ 8) × Painted h.args.f.old h.f.old 12800;
+  loop-i-measure = λ h. 8 - h.i;
+}
+
+abbrev pub engine-background {𝓁} : engine-background-given {𝓁, _}
+engine-background = record {
+  loop-y = λ h. (h.y ≤ 96) × Painted h.args.f.old h.f.old (512 + 128 * h.y);
+  loop-y-measure = λ h. 96 - h.y;
+  loop-x = λ h. (h.x ≤ 128) × Painted h.args.f.old h.f.old (512 + 128 * h.y + h.x);
+  loop-x-measure = λ h. 128 - h.x;
+  loop-x-2 = λ h. (h.x ≤ h.end) × (h.x-initial ≤ h.x) × (h.src + h.end ≤ 17408 + h.x) ×
+    Painted h.args.f.old h.f.old (512 + 128 * h.y + h.x);
+  loop-x-2-measure = λ h. h.end - h.x;
+}
+
+abbrev pub engine-limit {𝓁} : engine-limit-given {𝓁, _}
+engine-limit = record {
+  loop-pc = λ h. (h.pc ≤ 256) × ((i v : ℕ) → i < 256 → get_elem? h.table i ≡ Some v → v + h.pc ≤ 256) ×
+    Remaining h.q.now h.table h.pc;
+  loop-pc-measure = λ h. h.pc;
+}

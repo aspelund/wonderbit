@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "lake build && node --test tests/*.test.mjs",
+    "test:rattle": "WONDERBIT_ENGINE=proved WONDERBIT_CHECK=1 npm test && node rattle/compare.mjs ./rattle/proved/run.sh",
     "verify": "./check.sh"
   },
   "dependencies": {

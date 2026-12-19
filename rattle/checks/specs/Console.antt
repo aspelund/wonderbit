@@ -1,0 +1,102 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌%◌, ◌/◌, ◌<◌
+from native.Bool use ltb
+from std.Bool use cond
+from std.List use List, [], ◌∷◌
+from std.Path use ap, ap₂, fun_ext, refl, ◌≡◌, ◌∙◌
+from Rattle.checks.specs.Cpu use
+    State, Bytes, Result, Program, Runs, regs, write, boot, run, fetch, successor, follows, unique
+from Rattle.checks.specs.Screen use pixel
+from Rattle.checks.specs.Sound use pulse, advance
+
+-- The ROM, register file and tile map use finite byte addresses.
+abbrev pub code : Bytes → Bytes
+code rom i = rom (i % 1024)
+
+abbrev pub program : Bytes → Program
+program rom = fetch (code rom)
+
+pub art_isolation : (a b : Bytes) → ((i : ℕ) → i < 1024 → a i ≡ b i) →
+    (fuel pc : ℕ) (s : State) → run (program a) fuel pc s ≡ run (program b) fuel pc s
+art_isolation a b same fuel pc s =
+  ap (λ bank. run (fetch bank) fuel pc s) (fun_ext λ i. same (i % 1024) omega)
+
+abbrev pub save : State → Bytes
+save s i = cond (ltb i 256) (s.ram i) (s.tiles (i - 256))
+
+abbrev pub restore : Bytes → State
+restore b = record { ram = λ i. b (i % 256); tiles = λ i. b (256 + i % 256) }
+
+pub snapshot_exact : (b : Bytes) (i : ℕ) → i < 512 → save (restore b) i ≡ b i
+snapshot_exact b i small = grind_qf
+
+pub snapshot_roundtrip : (b : Bytes) → restore (save (restore b)) ≡ restore b
+snapshot_roundtrip b =
+  ap₂ (λ r t. record { ram = r; tiles = t })
+    (fun_ext λ i. snapshot_exact b (i % 256) omega)
+    (fun_ext λ i. snapshot_exact b (256 + i % 256) omega)
+
+abbrev pub latch : State → State
+latch s =
+  let r = s.ram in
+  let t = write r 246 (successor (r 246)) in
+  regs s (write (write t 248 (advance (r 242) (r 248))) 249 (advance (r 244) (r 249)))
+
+abbrev pub pcm : State → Bytes
+pcm s i =
+  let r = s.ram in pulse (r 242) (r 243) (r 248) i + pulse (r 244) (r 245) (r 249) i
+
+pub record Frame : Type 0 where
+  pub status : Result
+  pub pixels : Bytes
+  pub samples : Bytes
+
+abbrev pub display : Bytes → State → Bytes
+display rom s i = pixel rom s (i % 128) (i / 128)
+
+abbrev pub finish : Bytes → Result → Frame
+finish rom r =
+  let s = latch r.final in
+  record { status = record { final = s; cycles = r.cycles; exhausted = r.exhausted };
+           pixels = display rom s; samples = pcm r.final }
+
+abbrev pub tick : Bytes → State → ℕ → Frame
+tick rom s pad = finish rom (run (program rom) 256 0 (boot s pad))
+
+pub data Correct (rom : Bytes) (s : State) (pad : ℕ) : Frame → Type 0 where
+  completed : {r : Result} → Runs (program rom) 256 0 (boot s pad) r → Correct rom s pad (finish rom r)
+
+pub tick_correct : (rom : Bytes) (s : State) (pad : ℕ) → Correct rom s pad (tick rom s pad)
+tick_correct rom s pad = completed (follows (program rom) 256 0 (boot s pad))
+
+pub tick_unique : {rom : Bytes} {s : State} {pad : ℕ} {f : Frame} →
+    Correct rom s pad f → tick rom s pad ≡ f
+tick_unique {rom} (completed h) = ap (finish rom) (unique h)
+
+-- Every event may provide a different cartridge.
+abbrev pub Event : Type 0
+Event = Bytes × ℕ
+
+abbrev pub replay : State → List Event → List Frame
+replay s [] = []
+replay s (e ∷ es) =
+  let f = tick e.0 s e.1 in f ∷ replay (restore (save f.status.final)) es
+
+pub data Valid : State → List Event → List Frame → Type 0 where
+  done : (s : State) → Valid s [] []
+  cons : {s : State} {e : Event} {f : Frame} {es : List Event} {fs : List Frame} →
+    Correct e.0 s e.1 f → Valid (restore (save f.status.final)) es fs → Valid s (e ∷ es) (f ∷ fs)
+
+pub replay_valid : (s : State) (es : List Event) → Valid s es (replay s es)
+replay_valid s [] = done s
+replay_valid s (e ∷ es) = cons (tick_correct e.0 s e.1)
+    (replay_valid (restore (save (tick e.0 s e.1).status.final)) es)
+
+pub replay_unique : {s : State} {es : List Event} {fs : List Frame} → Valid s es fs → replay s es ≡ fs
+replay_unique (done s) = refl
+replay_unique (cons {f} {es} head tail) =
+    ap (λ g. g ∷ replay (restore (save g.status.final)) es) (tick_unique head)
+    ∙ ap (λ history. f ∷ history) (replay_unique tail)
+
+pub resume : (b : Bytes) (es : List Event) →
+    replay (restore (save (restore b))) es ≡ replay (restore b) es
+resume b es = ap (λ s. replay s es) (snapshot_roundtrip b)

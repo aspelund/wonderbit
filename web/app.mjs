@@ -25,7 +25,7 @@ if (engine === 'lean') {
     },
     proved: {
       label: 'Rattle ✓', paired: 'Rattle ✓ + Lean', title: 'Rattle safety proof',
-      description: 'Rattle proved memory safety for this Linux executable under its machine model. The proof allows panics and does not establish that the console always produces the correct result.',
+      description: 'Rattle checks this Linux executable for memory safety. With sufficient resources, the frame engine terminates without panics. The proof covers the mixer and palette bounds. It does not establish full agreement with Lean or guarantee that stream I/O finishes.',
     },
   }[engine]
   const label = checked === 'true' ? info.paired : info.label

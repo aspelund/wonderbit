@@ -2,14 +2,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
-import { openEngine } from '../engines.mjs'
+import { engine } from './runtime.mjs'
+import { executable, openEngine } from '../engines.mjs'
 import { assemble } from '../web/assembler.mjs'
 import { request, parse, REPLY } from '../web/protocol.mjs'
 
 const bundled = id => assemble(readFileSync(new URL('../carts/' + id + '.wb', import.meta.url), 'utf8'))
 const program = src => assemble(src)
 function setup(t) {
-  const b = openEngine('rust', true)
+  const b = openEngine(engine, true)
   t.after(() => b.stop())
   return async (cart, state = cart.initial, pad = 0, paused = false) =>
     parse(Uint8Array.from(await b.run(request(cart, state, pad, paused))))
@@ -17,10 +18,16 @@ function setup(t) {
 
 test('the compiled binary rejects a truncated stream, including after a good frame', () => {
   const good = request(program('end'),new Uint8Array(512))
-  const result = spawnSync('.lake/build/bin/wonderbit',{input:Buffer.concat([good,good.subarray(0,51)])})
+  const input = Buffer.concat([good,good.subarray(0,51)])
+  const result = spawnSync(executable('lean'), { input })
   assert.notEqual(result.status, 0)
   assert.equal(result.stdout.length, REPLY)
   assert.match(result.stderr.toString(), /Incomplete/)
+  if (engine === 'proved' || engine === 'rattle') {
+    const candidate = spawnSync(executable(engine), { input })
+    assert.equal(candidate.status, 2, candidate.stderr.toString())
+    assert.deepEqual(candidate.stdout, result.stdout)
+  }
 })
 
 test('all branch encodings, memory operations and byte ALU use the documented wire semantics', async t => {

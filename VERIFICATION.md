@@ -1,4 +1,6 @@
-# What Lean checks in WonderBit
+# Verification in Lean and Rattle
+
+## Lean reference
 
 The unit of verification is a complete digital console transaction. Its input
 is a cartridge, all mutable machine state, an eight-bit controller value and
@@ -107,6 +109,23 @@ Run only on trusted sources. For isolated verification use Linux with
 bubblewrap and permitted user namespaces, where the script leaves sandboxing
 enabled. No generated game code is executed as Lean or host code.
 
+## Rattle implementation and model
+
+The [Rattle suite](rattle/checks/README.md) checks two kinds of claims during
+the proved build. The AnTT reference model defines a CPU, frame, replay and
+wire format and proves properties of those definitions. Separate contracts
+apply directly to the shared mutable engine. Rattle checks all seven frame
+functions for termination and absence of panics under its resource and
+scheduling assumptions. Stream I/O can still block.
+
+For example, the actual mixer produces all 400 samples specified by its
+input registers. Both render passes preserve non-pixel bytes. The actual
+inspection count equals the model analyzer's result. The
+[inspection theorem](rattle/checks/specs/Wire.antt) therefore gives a bound
+on the modeled CPU for any positive count. The executing implementation
+also has the unconditional watchdog bound. A proof that every mutable CPU
+transition and every pixel equals its model counterpart is still open.
+
 ## Trust boundary
 
 The Lean source defines the verified executable semantics. The default
@@ -123,9 +142,8 @@ separately by rustc. Its code generation is outside the Rattle checks.
 
 The [proved build](rattle/proved/README.md) uses the full Rattle compiler,
 including verified standard-library I/O. It checks safety down to an
-x86-64 Linux executable under Rattle's machine model. It permits panics,
-resource exhaustion and nontermination. It does not specify the correct
-values of registers, pixels or samples. The Linux and CPU models, compiler
+x86-64 Linux executable under Rattle's machine model. Resource exhaustion
+can abort the program. The Linux and CPU models, compiler
 front end, compiler driver, AnTT and build tools are trusted. Emulation
 and transport lie outside the verdict. See the [run log](evidence/proved-build.txt).
 
