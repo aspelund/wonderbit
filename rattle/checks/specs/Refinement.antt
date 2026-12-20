@@ -1,0 +1,95 @@
+-- Byte-for-byte refinement. q and f are the actual Rattle array models.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌
+from std.List use List
+from std.Path use ap, subst⁻¹, sym, refl, ◌≡◌, ◌∙◌
+from std.Bool use cond, true, false
+from native.Bool use eqb
+from Rattle.checks.specs.Cpu use State, Result
+from Rattle.checks.specs.Console use Frame, latch, pcm, display, finish
+from Rattle.checks.specs.Sound use Mixed
+from Rattle.checks.specs.Wire use
+  Encoded, Loaded, Silent, initial, reply, pack, pack_correct, encoded_unique, respond
+from Rattle.checks.specs.Costs use memory, estimate
+from Rattle.checks.specs.Execution use Banks, Executed, loaded, saved, target
+from Rattle.checks.specs.Raster use Displayed
+
+abbrev pub Exact : List ℕ → List ℕ → Type 0
+Exact q f = (i : ℕ) → i < 13203 → memory f i ≡ respond (memory q) i
+
+abbrev reference : List ℕ → Frame
+reference q = reply (eqb (memory q 17921) 0) (memory q) (initial (memory q)) (memory q 17920)
+
+-- Before writing the cycle bytes and painting, every other output region
+-- must already agree with the corresponding field of the chosen frame.
+abbrev Aligned : List ℕ → List ℕ → ℕ → Frame → Type 0
+Aligned q f used r = Banks r.status.final f ×
+  (used ≡ r.status.cycles) × (memory f 13202 ≡ cond r.status.exhausted 1 0) ×
+  ((i : ℕ) → i < 400 → memory f (12800 + i) ≡ r.samples i) ×
+  (r.pixels ≡ display (memory q) r.status.final)
+
+abbrev pub Prepared : List ℕ → List ℕ → ℕ → Type 0
+Prepared q f used = Aligned q f used (reference q)
+
+mixed_state : (s : State) (before after : List ℕ) → Banks s before → Mixed before after →
+    Banks (latch s) after
+mixed_state s before after b m =
+  (λ i small. grind_qf (b.0 i small, b.0 242 omega, b.0 244 omega, b.0 246 omega,
+    b.0 248 omega, b.0 249 omega, m.4 i),
+   λ i small. grind_qf (b.1 i small, m.4 (256 + i)))
+
+mixed_samples : (s : State) (before after : List ℕ) → Banks s before → Mixed before after →
+  (i : ℕ) → i < 400 → memory after (12800 + i) ≡ pcm s i
+mixed_samples s before after b m i small =
+  grind_qf (m.2 (12800 + i) omega omega, b.0 242 omega, b.0 243 omega, b.0 244 omega,
+            b.0 245 omega, b.0 248 omega, b.0 249 omega)
+
+played : (q before after : List ℕ) (used : ℕ) (r : Result) →
+    Banks r.final before → used ≡ r.cycles → memory before 13202 ≡ cond r.exhausted 1 0 →
+    Mixed before after → Aligned q after used (finish (memory q) r)
+played q before after used r b cycles flag m =
+  (mixed_state r.final before after b m, cycles, m.4 13202 (λ _. omega) (λ _. omega) (λ _. omega) ∙ flag,
+   mixed_samples r.final before after b m, refl)
+
+pub active : (q before after : List ℕ) (used : ℕ) → memory q 17921 ≡ 0 →
+    Executed q before used → Mixed before after → Prepared q after used
+active q before after used mode e m =
+  let on : eqb (memory q 17921) 0 ≡ true = grind_qf in
+  subst⁻¹ (λ b. Aligned q after used (reply b (memory q) (initial (memory q)) (memory q 17920))) on
+    (played q before after used (target q) e.0 e.1 e.2 m)
+
+pub paused : (q f : List ℕ) (used : ℕ) → 0 < memory q 17921 →
+    Loaded q f 512 → Silent f 13200 → memory f 13202 ≡ 0 → used ≡ estimate q → Prepared q f used
+paused q f used mode h quiet flag cycles =
+  let off : eqb (memory q 17921) 0 ≡ false = grind_qf in
+  subst⁻¹ (λ b. Aligned q f used (reply b (memory q) (initial (memory q)) (memory q 17920))) off
+    (loaded q f h, cycles, flag, λ i small. quiet (12800 + i) omega omega, refl)
+
+-- The cost bytes and pixels have separate proofs. Every other byte must
+-- survive both cost writes and both drawing passes unchanged.
+abbrev pub Packed : List ℕ → List ℕ → ℕ → Type 0
+Packed f out used =
+  ((i : ℕ) → (512 ≤ i → 12800 ≤ i) → (13200 ≤ i → 13202 ≤ i) → memory out i ≡ memory f i) ×
+  (memory out 13200 ≡ used % 256) × (memory out 13201 ≡ used / 256)
+
+encoded : (q f out : List ℕ) (used : ℕ) (r : Frame) →
+   Aligned q f used r → Packed f out used → Displayed q out → Encoded (memory out) r
+encoded q f out used r h words pixels =
+  let b : Banks r.status.final out =
+    (λ i lo. h.0.0 i lo ∙ sym (words.0 i (λ ge. absurd omega) (λ ge. absurd omega)),
+     λ i lo. h.0.1 i lo ∙ sym (words.0 (256 + i) (λ ge. absurd omega) (λ ge. absurd omega))) in
+  record {
+    ram = λ i small. grind_qf (saved r.status.final out b i omega);
+    map = λ i small. grind_qf (saved r.status.final out b (256 + i) omega);
+    pixels = λ i small. grind_qf (pixels r.status.final b (i % 128) (i / 128) omega omega,
+                                 ap (λ pic. pic i) h.4);
+    audio = λ i small. words.0 (12800 + i) (λ _. omega) (λ ge. absurd omega) ∙ h.3 i small;
+    low = words.1 ∙ ap (λ k. k % 256) h.1;
+    high = words.2 ∙ ap (λ k. k / 256) h.1;
+    flag = words.0 13202 (λ _. omega) (λ _. omega) ∙ h.2;
+  }
+
+pub complete : (q f out : List ℕ) (used : ℕ) →
+   Prepared q f used → Packed f out used → Displayed q out → Exact q out
+complete q f out used h words pixels =
+  let r = reference q in
+  encoded_unique (memory out) (pack r) r (encoded q f out used r h words pixels) (pack_correct r)

@@ -8,12 +8,14 @@ A programmable 8-bit fantasy console with a 128×96 display, two pulse channels 
 
 ## Formal verification and tests
 
+**Every reply byte is checked by proof.** For any 17,922-byte request, the proved Rattle frame engine returns exactly the 13,203 bytes specified by the AnTT model, under [Rattle’s machine and resource assumptions](rattle/proved/README.md#what-the-proof-says). This includes arbitrary ROMs, both modes, watchdog timeouts and every possible initial state. [Read the byte equality theorem](rattle/checks/README.md#the-frame-theorem).
+
 **Can a cartridge freeze the console with an infinite loop?** In the Lean reference, even a program that jumps to itself hits the [watchdog](Proofs/CPU.lean) after 256 instructions. For the original *Tangerine Skies*, Lean proves a tighter [71-instruction bound](VERIFICATION.md#results-for-the-shipped-programs) and shows that [the balloon stays on screen](Proofs/Balloon.lean) for every sequence of button presses from launch.
 
 | Check | What it establishes |
 | --- | --- |
 | [Lean 4 proofs](Proofs/Console.lean) | For every cartridge, machine state and controller input, the reference computes the unique specified result, including every pixel and all 400 audio samples. Saving and restoring preserves replay with the same future inputs. [Six proof checkers accepted the proofs.](evidence/lean-check.txt) |
-| [Rattle proved build](rattle/proved/README.md) | Rattle checks memory safety down to the x86-64 Linux binary. With resources and scheduling available, all seven frame functions terminate without panics. The actual mixer, cycle analyzer, palette bounds, watchdog and inspection behavior have [checked contracts](rattle/checks/README.md). |
+| [Rattle proved build](rattle/proved/README.md) | Rattle checks memory safety down to the x86-64 Linux binary. With resources and scheduling available, all seven frame functions terminate without panics. The [frame contract](rattle/checks/specs/Refinement.antt) covers state, pixels, audio, cycles and watchdog status. |
 | [Rattle model proofs](rattle/checks/specs) | AnTT proves CPU and replay determinism, the analyzer bound, snapshot round trips, sprite priority, phase continuity and wire properties. It also checks all five cartridge bounds and [balloon steering and layout](rattle/checks/specs/Balloon.antt) for arbitrary button sequences. |
 | [Native Rattle tests](rattle/checks/src/tests.rt) | Twelve tests exercise the engine and all five cartridges. Separate [negative controls](tests/proved_mutations.py) require specific proof failures for deliberate defects. |
 | [Byte-for-byte comparison](rattle/compare.mjs) | The proved Rattle executable matched Lean on [1,842 requests and 24,319,926 reply bytes](evidence/proved-build.txt), including audio, graphics, state and watchdog status. |
@@ -41,10 +43,10 @@ For comparisons and proof work, install Lean through elan, then run `lake build`
 | --- | --- | --- |
 | `rust` | Native Rust, the default | Automatic on startup |
 | `lean` | The formally verified reference implementation | `lake build` |
-| `proved` | Rattle's x86-64 Linux executable with a safety verdict | [Proved build](rattle/proved/README.md) |
+| `proved` | Rattle's x86-64 Linux executable with a frame correctness proof | [Proved build](rattle/proved/README.md) |
 | `rattle` | The earlier stage0 experiment with separate symbolic checks | [Stage0 build](rattle/README.md) |
 
-The Rattle contracts cover selected parts of the implementation. Lean has the full reference refinement proof. [Read the proof scope](VERIFICATION.md) or inspect the [Rattle verification run](evidence/proved-build.txt). Add `WONDERBIT_CHECK=1` to compare each reply against Lean, including pixels, audio, state and watchdog status. After building both engines, try
+Rattle and Lean each have a correctness proof against their own model. [Read the proof scope](VERIFICATION.md) or inspect the [Rattle verification run](evidence/proved-build.txt). Add `WONDERBIT_CHECK=1` to compare each reply against Lean, including pixels, audio, state and watchdog status. After building both engines, try
 
 ```sh
 WONDERBIT_ENGINE=proved WONDERBIT_CHECK=1 WONDERBIT_PORT=8791 node server.mjs

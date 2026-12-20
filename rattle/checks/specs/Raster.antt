@@ -1,0 +1,147 @@
+-- Refinement of the two in-place raster passes. The packed offset is
+-- injective on the visible rectangle, even for partially clipped sprites.
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌
+from std.List use List
+from std.Path use ap, refl, ◌≡◌, ◌∙◌
+from std.Bool use Bool, cond, ◌||◌
+from native.Bool use eqb, ltb
+from native.List use set, length, get_or-set-ne, get_or-set_same
+from Rattle.checks.specs.Cpu use State, Bytes
+from Rattle.checks.specs.Costs use memory
+from Rattle.checks.specs.Screen use backdrop, layer, paint, Painted, pixel
+from Rattle.checks.specs.Execution use Banks
+
+abbrev pub offset : ℕ → ℕ → ℕ
+offset x y = 512 + 128 * y + x
+
+abbrev view : List ℕ → State
+view f = record { ram = memory f; tiles = λ i. memory f (256 + i) }
+
+abbrev pub Image : List ℕ → (ℕ → ℕ → ℕ) → Type 0
+Image f color = (x y : ℕ) → x < 128 → y < 96 → memory f (offset x y) ≡ color x y
+
+abbrev pub Filled : List ℕ → List ℕ → List ℕ → ℕ → Type 0
+Filled q old f end = (x y : ℕ) → x < 128 → y < 96 → offset x y < end →
+    memory f (offset x y) ≡ backdrop (memory q) (view old) x y
+
+abbrev pub source : List ℕ → ℕ → ℕ → ℕ
+source old x y =
+  let u = (x + memory old 240) % 128 in
+  let v = (y + memory old 241) % 128 in
+  let tile = memory old (256 + v / 8 * 16 + u / 8) in
+  1024 + tile * 64 + v % 8 * 8 + u % 8
+
+-- The innermost loop advances within a single run of one tile.
+pub same_tile : (old : List ℕ) (x y i end : ℕ) →
+    x ≤ i → i < end → end ≤ x + 8 - ((x + memory old 240) % 128) % 8 →
+    source old i y + x ≡ source old x y + i
+same_tile old x y i end lo hi bound = grind_qf
+
+abbrev pub Back : List ℕ → List ℕ → Type 0
+Back q f = Image f (backdrop (memory q) (view f))
+
+pub painted_back : (q old f : List ℕ) (end : ℕ) → end ≡ 12800 →
+    Painted old f end → Filled q old f end → Back q f
+painted_back q old f end done p h x y col row =
+  let u = (x + memory old 240) % 128 in
+  let v = (y + memory old 241) % 128 in
+  let map = 256 + v / 8 * 16 + u / 8 in
+  grind_qf (h x y col row, p.1 240, p.1 241, p.1 map)
+
+-- The outer loop has painted n complete slots. The inner loops have
+-- additionally processed j rows and i columns of the current slot.
+abbrev pub count : ℕ → ℕ
+count a = (a - 192) / 3
+
+abbrev pub Slot : ℕ → Type 0
+Slot a = (192 ≤ a) × (a ≤ 240) × (192 + 3 * count a ≡ a)
+
+unfoldable pub stack : List ℕ → List ℕ → ℕ → ℕ → ℕ → ℕ
+stack q old n x y =
+  let s = view old in
+  paint (layer (memory q) s x y) (backdrop (memory q) s x y) n
+
+abbrev pub Complete : List ℕ → List ℕ → List ℕ → ℕ → Type 0
+Complete q old f a = Image f (stack q old (count a))
+
+pub first : (q f : List ℕ) → Back q f → Complete q f f 192
+unfolding stack
+first q f h = h
+
+abbrev before : ℕ → ℕ → ℕ → ℕ → Bool
+before x y u v = ltb y v || cond (eqb y v) (ltb x u) (ltb 0 0)
+
+abbrev pub Progress : List ℕ → List ℕ → List ℕ → ℕ → ℕ → ℕ → Type 0
+Progress q old f a j i =
+  Image f (λ x y.
+    let ink = layer (memory q) (view old) x y (count a) in
+    let base = stack q old (count a) x y in
+    cond (before x y (memory old a + i) (memory old (a + 1) + j))
+         (cond (eqb ink 0) base ink) base)
+
+pub open_slot : (q old f : List ℕ) (a : ℕ) →
+   Slot a → Complete q old f a → Progress q old f a 0 0
+open_slot q old f a slot h x y col row = grind_qf (h x y col row)
+
+abbrev pub Sprite : List ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
+Sprite old a left top tile = (left ≡ memory old a) × (top ≡ memory old (a + 1)) ×
+    (tile ≡ memory old (a + 2)) × (0 < tile)
+
+pub put_sprite : (q old f g : List ℕ) (a left top tile j i ink : ℕ) →
+   Progress q old f a j i → Slot a → Sprite old a left top tile →
+   j < 8 → i < 8 → top + j < 96 → left + i < 128 → 12800 ≤ length f →
+   ink ≡ memory q (1024 + tile * 64 + j * 8 + i) % 16 →
+   g ≡ cond (eqb ink 0) f (set f (offset (left + i) (top + j)) ink) →
+   Progress q old g a j (i + 1)
+put_sprite q old f g a left top tile j i ink h slot sprite a1 a2 a3 a4 size read effect x y col row =
+  grind (h x y col row, get_or-set-ne, get_or-set_same)
+
+pub row_done : (q old f : List ℕ) (a j i : ℕ) →
+   Slot a → Progress q old f a j i → (i < 8 → 128 ≤ memory old a + i) →
+   Progress q old f a (j + 1) 0
+row_done q old f a j i slot h done x y col row = grind_qf (h x y col row)
+
+pub next_color : (q old : List ℕ) (a x y : ℕ) →
+   let ink = layer (memory q) (view old) x y (count a) in
+   stack q old (suc (count a)) x y ≡ cond (eqb ink 0) (stack q old (count a) x y) ink
+unfolding stack
+next_color q old a x y = refl
+
+pub slot_done : (q old f : List ℕ) (a j : ℕ) → Slot a →
+   Progress q old f a j 0 → (j < 8 → 96 ≤ memory old (a + 1) + j) →
+   Complete q old f (a + 3)
+slot_done q old f a j slot h done x y col row = grind_qf (h x y col row, next_color q old a x y)
+
+pub skip : (q old f : List ℕ) (a : ℕ) → Slot a → Complete q old f a →
+   (0 < memory old (a + 2) → memory old a < 128 → 96 ≤ memory old (a + 1)) →
+   Complete q old f (a + 3)
+skip q old f a slot h hidden x y col row = grind_qf (h x y col row, next_color q old a x y)
+
+
+-- Only the 512 state bytes matter. In particular the value of an
+-- unwritten output pixel at the start of a frame cannot affect the result.
+abbrev pub Displayed : List ℕ → List ℕ → Type 0
+Displayed q f = (s : State) → Banks s f → Image f (pixel (memory q) s)
+
+match_ink : (r t : Bytes) (a b n : ℕ) → a ≡ b → ((i : ℕ) → i < n → r i ≡ t i) →
+    paint r a n ≡ paint t b n
+match_ink r t a b zero same h = same
+match_ink r t a b (suc n) same h =
+  grind_qf (h n omega, match_ink r t a b n same (λ i small. h i omega))
+
+pub finished : (q old f : List ℕ) (a : ℕ) → a ≡ 240 →
+    Complete q old f a → Painted old f 12800 → Displayed q f
+unfolding stack
+finished q old f a done h p s banks x y col row =
+  let m = memory q in
+  let ram : (i : ℕ) → i < 256 → s.ram i ≡ memory old i =
+     λ i lo. banks.0 i lo ∙ p.1 i (λ ge. absurd omega) in
+  let tile : (i : ℕ) → i < 256 → s.tiles i ≡ memory old (256 + i) =
+     λ i lo. banks.1 i lo ∙ p.1 (256 + i) (λ ge. absurd omega) in
+  let u = (x + s.ram 240) % 128 in
+  let v = (y + s.ram 241) % 128 in
+  let bg : backdrop m (view old) x y ≡ backdrop m s x y =
+     grind_qf (ram 240 omega, ram 241 omega, tile (v / 8 * 16 + u / 8) omega) in
+  h x y col row ∙ ap (λ k. stack q old (count k) x y) done ∙
+    match_ink (layer m (view old) x y) (layer m s x y) _ _ 16 bg
+      (λ i small. grind_qf (ram (192 + i * 3) omega, ram (192 + i * 3 + 1) omega, ram (192 + i * 3 + 2) omega))

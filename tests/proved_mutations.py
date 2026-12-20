@@ -11,6 +11,11 @@ root = Path(__file__).resolve().parents[1]
 engine = 'rattle/src/engine.rt'
 # The expected diagnostic identifies the failed proof, not a syntax or setup error.
 cases = [
+    # These edits keep accesses in bounds and colors within the palette.
+    ('wrong cycle byte', engine, '(cycles & 255)', '(cycles & 127)', 'engine-respond-returns'),
+    ('wrong immediate', engine, 'f[a] = q[i + 2]', 'f[a] = q[i + 1]', 'engine-execute-loop-used-preserved'),
+    ('wrong background color', engine, 'q[src] & 15', 'q[src] & 7', 'engine-background-loop-x-2-preserved'),
+    ('wrong sprite color', engine, 'q[src + i] & 15', 'q[src + i] & 7', 'engine-sprites-loop-i-preserved'),
     ('waveform edge', engine, 'p < 2048', 'p < 2047', 'engine-mix-loop-i-preserved'),
     ('palette overflow', engine, 'q[src] & 15', 'q[src] & 31', 'engine-background-loop-x-2-preserved'),
     ('wrong bank', engine, 'q[17408 + i]', 'q[17407 + i]', 'engine-respond-loop-i-preserved'),

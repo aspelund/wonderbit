@@ -7,6 +7,8 @@ from Rattle.checks.specs.Costs use Remaining
 from Rattle.checks.specs.Screen use Painted
 from Rattle.checks.specs.Sound use Samples, Outside
 from Rattle.checks.specs.Wire use Loaded, Silent
+from Rattle.checks.specs.Execution use Running
+from Rattle.checks.specs.Raster use Slot, Complete, Progress, Sprite, Filled, source
 from native.List use get_elem?, get_or
 from RattleGenerated.Prelude use Some
 from Rattle.checks.crate.given use
@@ -15,7 +17,8 @@ from Rattle.checks.crate.given use
 
 abbrev pub engine-execute {𝓁} : engine-execute-given {𝓁, _}
 engine-execute = record {
-  loop-used = λ h. (h.pc < 256) × (h.used ≤ 256) × (get_or h.f.old 13202 0 ≡ 0);
+  loop-used = λ h. (h.pc < 256) × (h.used ≤ 256) × (get_or h.f.old 13202 0 ≡ 0) ×
+    Running h.q.now h.f.old h.pc h.used;
   loop-used-measure = λ h. 256 - h.used;
 }
 
@@ -39,22 +42,30 @@ engine-mix = record {
 
 abbrev pub engine-sprites {𝓁} : engine-sprites-given {𝓁, _}
 engine-sprites = record {
-  loop-a = λ h. (h.a ≤ 242) × Painted h.args.f.old h.f.old 12800;
+  loop-a = λ h. Slot h.a × Painted h.args.f.old h.f.old 12800 ×
+    Complete h.q.now h.args.f.old h.f.old h.a;
   loop-a-measure = λ h. 240 - h.a;
-  loop-j = λ h. (h.j ≤ 8) × Painted h.args.f.old h.f.old 12800;
+  loop-j = λ h. (h.j ≤ 8) × Painted h.args.f.old h.f.old 12800 ×
+    Sprite h.args.f.old h.a h.x h.y h.tile × Progress h.q.now h.args.f.old h.f.old h.a h.j 0;
   loop-j-measure = λ h. 8 - h.j;
-  loop-i = λ h. (h.i ≤ 8) × Painted h.args.f.old h.f.old 12800;
+  loop-i = λ h. (h.i ≤ 8) × Painted h.args.f.old h.f.old 12800 ×
+    Sprite h.args.f.old h.a h.x h.y h.tile × Progress h.q.now h.args.f.old h.f.old h.a h.j h.i;
   loop-i-measure = λ h. 8 - h.i;
 }
 
 abbrev pub engine-background {𝓁} : engine-background-given {𝓁, _}
 engine-background = record {
-  loop-y = λ h. (h.y ≤ 96) × Painted h.args.f.old h.f.old (512 + 128 * h.y);
+  loop-y = λ h. (h.y ≤ 96) × Painted h.args.f.old h.f.old (512 + 128 * h.y) ×
+    Filled h.q.now h.args.f.old h.f.old (512 + 128 * h.y);
   loop-y-measure = λ h. 96 - h.y;
-  loop-x = λ h. (h.x ≤ 128) × Painted h.args.f.old h.f.old (512 + 128 * h.y + h.x);
+  loop-x = λ h. (h.x ≤ 128) × Painted h.args.f.old h.f.old (512 + 128 * h.y + h.x) ×
+    Filled h.q.now h.args.f.old h.f.old (512 + 128 * h.y + h.x);
   loop-x-measure = λ h. 128 - h.x;
   loop-x-2 = λ h. (h.x ≤ h.end) × (h.x-initial ≤ h.x) × (h.src + h.end ≤ 17408 + h.x) ×
-    Painted h.args.f.old h.f.old (512 + 128 * h.y + h.x);
+    Painted h.args.f.old h.f.old (512 + 128 * h.y + h.x) ×
+    Filled h.q.now h.args.f.old h.f.old (512 + 128 * h.y + h.x) ×
+    (h.src + h.x-initial ≡ source h.args.f.old h.x-initial h.y + h.x) ×
+    (h.end ≤ h.x-initial + 8 - ((h.x-initial + get_or h.args.f.old 240 0) % 128) % 8);
   loop-x-2-measure = λ h. h.end - h.x;
 }
 

@@ -111,20 +111,27 @@ enabled. No generated game code is executed as Lean or host code.
 
 ## Rattle implementation and model
 
-The [Rattle suite](rattle/checks/README.md) checks two kinds of claims during
-the proved build. The AnTT reference model defines a CPU, frame, replay and
-wire format and proves properties of those definitions. Separate contracts
-apply directly to the shared mutable engine. Rattle checks all seven frame
-functions for termination and absence of panics under its resource and
-scheduling assumptions. Stream I/O can still block.
+The [frame contract](rattle/checks/README.md#the-frame-theorem) applies to
+the production Rattle function `engine::respond`. For any input packet of
+17,922 bytes and any initial contents of the reply buffer, the postcondition
+`Exact` equates every returned byte with [Wire.respond](rattle/checks/specs/Wire.antt).
+The top-level function has no input precondition beyond its types.
 
-For example, the actual mixer produces all 400 samples specified by its
-input registers. Both render passes preserve non-pixel bytes. The actual
-inspection count equals the model analyzer's result. The
-[inspection theorem](rattle/checks/specs/Wire.antt) therefore gives a bound
-on the modeled CPU for any positive count. The executing implementation
-also has the unconditional watchdog bound. A proof that every mutable CPU
-transition and every pixel equals its model counterpart is still open.
+| Inclusive offset | What the proof checks |
+| --- | --- |
+| 0–255 | Registers after execution and the phase and clock updates, or unchanged on inspection |
+| 256–511 | Tile memory, including indirect writes |
+| 512–12,799 | Each pixel after wrapped map scrolling and the 16 sprite slots |
+| 12,800–13,199 | Both oscillators at each sample or silence on inspection |
+| 13,200–13,201 | Little-endian instruction count or analyzer result |
+| 13,202 | Watchdog status, including a normal halt at the last instruction |
+
+The compiler checks contracts at the intermediate representation and checks
+the [backend refinement theorem](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/compiler/backend/refinement/README.md)
+for the executable. The [build record](evidence/proved-build.txt) includes
+the SHA-256 digests of the executable and verdict. The byte theorem covers
+completed frame calls. It does not assert that a stream read completes, that
+a write succeeds, or that a browser presents the result.
 
 ## Trust boundary
 

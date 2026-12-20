@@ -1,0 +1,179 @@
+-- Relate the mutable engine's two 256-byte banks to the functional CPU.
+-- Abstract memory outside those banks is unconstrained.
+from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌-◌, ◌*◌, ◌%◌, ◌^◌, ◌<◌, ◌≤◌
+from std.List use List
+from std.Path use ap, refl, sym, subst⁻¹, ◌≡◌, ◌∙◌
+from std.Bool use Bool, cond, false, ◌||◌
+from native.Bool use eqb, ltb
+from native.Bits use bit_and-le_left, bit_or-lt-two-pow, bit_xor-lt-two-pow
+from native.Nat use div-le_self
+from native.List use set, length, get_or-set-ne, get_or-set_same
+from Rattle.checks.specs.Cpu use State, Result, Bytes, Ins, Program, decode, boot, successor,
+    math, update, holds, run, more, timeout, step, halt
+from Rattle.checks.specs.Console use program, code, save
+from Rattle.checks.specs.Costs use memory
+from Rattle.checks.specs.Wire use initial, Loaded
+
+abbrev pub Banks : State → List ℕ → Type 0
+Banks s f = ((i : ℕ) → i < 256 → s.ram i ≡ memory f i) ×
+            ((i : ℕ) → i < 256 → s.tiles i ≡ memory f (256 + i))
+
+pub loaded : (q f : List ℕ) → Loaded q f 512 → Banks (initial (memory q)) f
+loaded q f h = (λ i small. grind_qf (h i omega), λ i small. grind_qf (h (256 + i) omega))
+
+pub saved : (s : State) (f : List ℕ) → Banks s f → (i : ℕ) → i < 512 → memory f i ≡ save s i
+saved s f h i valid = grind_qf (h.0 i, h.1 (i - 256))
+
+pub alu_byte : (op x y : ℕ) → x < 256 → y < 256 → math op x y % 256 ≡ math op x y
+alu_byte op x y hx hy = grind_qf (bit_and-le_left x y, bit_or-lt-two-pow 8 x y hx hy,
+    bit_xor-lt-two-pow 8 x y hx hy, div-le_self x (2 ^ (y % 8)))
+
+abbrev pub target : List ℕ → Result
+target q = run (program (memory q)) 256 0 (boot (initial (memory q)) (memory q 17920))
+
+abbrev spent : ℕ → Result → Result
+spent used r = record { final = r.final; cycles = used + r.cycles; exhausted = r.exhausted }
+
+pub record Running (q f : List ℕ) (pc used : ℕ) : Type 0 where
+  pub state : State
+  pub banks : Banks state f
+  pub rest : target q ≡ spent used (run (program (memory q)) (256 - used) pc state)
+
+abbrev out_at : List ℕ → ℕ → Result → Type 0
+out_at f used r = Banks r.final f × (used ≡ r.cycles) × (memory f 13202 ≡ cond r.exhausted 1 0)
+
+abbrev pub Executed : List ℕ → List ℕ → ℕ → Type 0
+Executed q f used = out_at f used (target q)
+
+unspent : (r : Result) → r ≡ spent 0 r
+unspent r = ap (λ k. record { final = r.final; cycles = k; exhausted = r.exhausted }) {x = r.cycles} {y = 0 + r.cycles} omega
+
+pub begin : (q f : List ℕ) (pad : ℕ) → Loaded q f 512 → 247 < length f →
+    pad ≡ memory q 17920 → Running q (set f 247 pad) 0 0
+begin q f pad h size button =
+  let base = loaded q f h in
+  record { state = boot (initial (memory q)) (memory q 17920);
+    banks = (λ i lo. grind (base.0 i lo, get_or-set-ne, get_or-set_same),
+             λ i lo. grind (base.1 i lo, get_or-set-ne));
+    rest = unspent (target q) }
+
+exhausted : (p : Program) (pc used : ℕ) (s : State) → used ≡ 256 →
+  spent used (run p (256 - used) pc s) ≡ spent 256 (timeout s)
+exhausted p pc used s h = ap (λ k. spent k (run p (256 - k) pc s)) h
+
+pub expire : (q f : List ℕ) (pc used : ℕ) → Running q f pc used → used ≡ 256 →
+    13202 < length f → Executed q (set f 13202 1) 256
+expire q f pc used h all size =
+  subst⁻¹ (out_at (set f 13202 1) 256) (h.rest ∙ exhausted (program (memory q)) pc used h.state all)
+   ((λ i lo. grind (h.banks.0 i lo, get_or-set-ne), λ i lo. grind (h.banks.1 i lo, get_or-set-ne)),
+    refl, get_or-set_same f 13202 1 0 size)
+
+abbrev op_at : List ℕ → ℕ → ℕ → ℕ
+op_at q pc i = memory q (pc * 4 + i)
+
+fetch_at : (q : List ℕ) (pc op : ℕ) → pc < 256 → op ≡ op_at q pc 0 →
+  program (memory q) pc ≡ decode op (op_at q pc 1) (op_at q pc 2) (op_at q pc 3)
+fetch_at q pc op small same =
+  let read = code (memory q) in
+  let i = pc * 4 in
+  let a : read i ≡ op = grind_qf in
+  let b : read (i + 1) ≡ op_at q pc 1 = grind_qf in
+  let c : read (i + 2) ≡ op_at q pc 2 = grind_qf in
+  let d : read (i + 3) ≡ op_at q pc 3 = grind_qf in
+  λ j. decode (a j) (b j) (c j) (d j)
+
+unroll : (p : Program) (used pc : ℕ) (s : State) (ins : Ins) → used < 256 → p pc ≡ ins →
+    run p (256 - used) pc s ≡ step (run p (256 - (used + 1))) pc s ins
+unroll p used pc s ins below same =
+  let fuel : 256 - used ≡ suc (256 - (used + 1)) = omega in
+  ap (λ n. run p n pc s) fuel ∙ ap (step (run p (256 - (used + 1))) pc s) same
+
+stop_ins : (op a b c : ℕ) → (0 < op → 26 < op) → decode op a b c ≡ halt
+stop_ins op a b c h = grind_qf
+
+pub stop : (q f : List ℕ) (pc used op count : ℕ) → Running q f pc used → pc < 256 → used < 256 →
+    op ≡ op_at q pc 0 → (0 < op → 26 < op) → count ≡ used + 1 → memory f 13202 ≡ 0 → Executed q f count
+stop q f pc used op count h small below code_at halt_op cycles flag =
+  let ins = fetch_at q pc op small code_at ∙ stop_ins op _ _ _ halt_op in
+  let e = unroll (program (memory q)) used pc h.state halt below ins in
+  subst⁻¹ (out_at f count) (h.rest ∙ ap (spent used) e) (h.banks, cycles, flag)
+
+-- All non-halting instructions either leave the banks alone or perform
+-- exactly one write. Offsets 256..511 denote the tile bank.
+abbrev control : ℕ → Bool
+control op = cond (ltb op 15) false (ltb op 22)
+
+abbrev goes : State → ℕ → ℕ → ℕ → Bool
+goes s op a b = holds op (s.ram a) (cond (ltb op 19) (s.ram b) b)
+
+abbrev following : ℕ → ℕ → ℕ → ℕ → Bool → ℕ
+following pc op a c test = cond (eqb op 15) a
+    (cond (control op) (cond test c (successor pc)) (successor pc))
+
+abbrev after : ℕ → ℕ → ℕ → State → State
+after op a b s = cond (control op) s (update op a b s)
+
+abbrev addr : Bytes → ℕ → ℕ → ℕ
+addr r op a = cond (eqb op 14) (256 + r a) (cond (eqb op 12) (r a) a)
+
+abbrev value : Bytes → ℕ → ℕ → ℕ → ℕ
+value r op a b =
+  let rhs = cond (eqb op 3 || eqb op 5 || eqb op 8 || eqb op 22 || eqb op 23 || eqb op 24) (r b) b in
+  cond (eqb op 1) b
+    (cond (eqb op 2 || eqb op 12 || eqb op 14) (r b)
+    (cond (eqb op 11) (r (r b)) (cond (eqb op 13) (r (256 + r b)) (math op (r a) rhs))))
+
+abbrev mutation : List ℕ → ℕ → ℕ → ℕ → List ℕ
+mutation f op a b = cond (control op) f (set f (addr (memory f) op a) (value (memory f) op a b))
+
+abbrev pub Addresses : List ℕ → ℕ → ℕ → ℕ → Type 0
+Addresses f op a b =
+  (a < 256) × (b < 256) × (op ≡ 11 → memory f b < 256) × (op ≡ 13 → memory f b < 256) ×
+  (op ≡ 12 → memory f a < 256) × (op ≡ 14 → memory f a < 256)
+
+transfer : (s : State) (f : List ℕ) (op a b : ℕ) → Banks s f → Addresses f op a b →
+    512 ≤ length f → Banks (after op a b s) (mutation f op a b)
+transfer s f op a b h bounds size =
+  let r = h.0 a bounds.0 in
+  let v = h.0 b bounds.1 in
+  (λ i small. grind (r, v, h.0 i small, h.0 (memory f b), h.1 (memory f b),
+         get_or-set-ne, get_or-set_same),
+   λ i small. grind (r, v, h.1 i small, get_or-set-ne, get_or-set_same))
+
+decoded : (p : Program) (n pc op a b c : ℕ) (s : State) → 0 < op → op ≤ 26 →
+  step (run p n) pc s (decode op a b c) ≡
+  more (run p n (following pc op a c (goes s op a b)) (after op a b s))
+decoded p n pc op a b c s pos valid = grind_qf
+
+
+abbrev pub destination : List ℕ → List ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+destination q f pc op a b =
+  let r = memory f in
+  following pc op a (op_at q pc 3) (holds op (r a) (cond (ltb op 19) (r b) b))
+
+charge : (used : ℕ) (r : Result) → spent used (more r) ≡ spent (used + 1) r
+charge used r =
+  ap (λ k. record { final = r.final; cycles = k; exhausted = r.exhausted })
+    {x = used + suc r.cycles} {y = used + 1 + r.cycles} omega
+
+pub advance : (q f g : List ℕ) (pc used op a b next count : ℕ) →
+    Running q f pc used → pc < 256 → used < 256 → 512 ≤ length f →
+    op ≡ op_at q pc 0 → a ≡ op_at q pc 1 → b ≡ op_at q pc 2 →
+    0 < op → op ≤ 26 → Addresses f op a b →
+    count ≡ used + 1 → next ≡ destination q f pc op a b → g ≡ mutation f op a b →
+    Running q g next count
+advance q f g pc used op a b next count h small below size x y z pos valid bounds cycles jump_to effects =
+  let s = h.state in
+  let c = op_at q pc 3 in
+  let p = program (memory q) in
+  let ins : p pc ≡ decode op a b c =
+    fetch_at q pc op small x ∙ sym (λ j. decode op (y j) (z j) c) in
+  let dest : next ≡ following pc op a c (goes s op a b) =
+    grind_qf (h.banks.0 a bounds.0, h.banks.0 b bounds.1) in
+  let r = run p (256 - (used + 1)) (following pc op a c (goes s op a b)) (after op a b s) in
+  let e = unroll p used pc s (decode op a b c) below ins ∙
+    decoded p (256 - (used + 1)) pc op a b c s pos valid in
+  record { state = after op a b s;
+    banks = subst⁻¹ (Banks (after op a b s)) effects (transfer s f op a b h.banks bounds size);
+    rest = h.rest ∙ ap (spent used) e ∙ charge used r ∙
+      sym (λ j. spent (cycles j) (run p (256 - cycles j) (dest j) (after op a b s))) }

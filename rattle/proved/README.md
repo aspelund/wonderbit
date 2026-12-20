@@ -67,7 +67,15 @@ on port 8788 and the stage0 build on port 8789 use different executables.
 
 Rattle checks that the program has no undefined behavior under its
 [trusted base and machine model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md).
-Its backend carries the safety result down to the x86-64 Linux executable.
+The [frame theorem](../checks/README.md#the-frame-theorem) covers every
+byte of the array returned by the production engine. It takes an arbitrary
+17,922-byte packet and an arbitrary 13,203-byte output buffer. This includes
+both playback and inspection. The reference is [Wire.respond](../checks/specs/Wire.antt).
+
+Rattle checks the contracts on its intermediate representation. Its
+[backend theorem](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/compiler/backend/refinement/README.md)
+relates runs of the verified x86-64 Linux executable to runs of that representation.
+The build compares the executable and verdict byte for byte.
 The trusted components include the compiler front end, AnTT, the compiler
 driver and build system, and the Linux and processor models. Rosetta,
 Docker, the browser, Node, Web Audio and the actual hardware are outside

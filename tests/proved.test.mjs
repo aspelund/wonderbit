@@ -16,7 +16,9 @@ test('proved launcher rejects stale sources, binary and incomplete manifests', a
   await cp(new URL('../rattle/proved/inputs.sh', import.meta.url), join(dir, 'proved/inputs.sh'))
   const files = execFileSync('bash', ['-c', 'source proved/inputs.sh; printf "%s\\n" "${inputs[@]}"'],
     { cwd: new URL('../rattle/', import.meta.url), encoding: 'utf8' }).trim().split('\n')
-  for (const required of ['src/engine.rt','checks/specs/Cpu.antt','checks/proofs/Invariants.antt','checks/annotate.mjs']) {
+  for (const required of ['src/engine.rt', 'checks/proofs/Invariants.antt', 'checks/annotate.mjs',
+    'checks/specs/Cpu.antt', 'checks/specs/Execution.antt', 'checks/specs/Raster.antt',
+    'checks/specs/Refinement.antt']) {
     assert.ok(files.includes(required))
   }
   files.push('out/proved/wonderbit')
@@ -61,4 +63,14 @@ test('the proof build rejects an instruction change in Tangerine Skies', async t
   const path = join(dir, 'carts/balloon.wb')
   await writeFile(path, 'end\n')
   assert.throws(generate, /instruction bank must match/)
+})
+
+test('the installed player build requires byte refinement for the whole packet', () => {
+  const annotated = execFileSync(process.execPath, ['checks/annotate.mjs'],
+    { cwd: new URL('../rattle/', import.meta.url), encoding: 'utf8' })
+  const contract = annotated.slice(annotated.indexOf('pub fn respond(')).split('\n{')[0]
+  assert.doesNotMatch(contract, /requires/)
+  assert.match(contract, /ensures \{ .*specs\.Exact q\.now f\.new \}/)
+  const spec = readFileSync(new URL('../rattle/checks/specs/Refinement.antt', import.meta.url), 'utf8')
+  assert.match(spec, /^Exact q f = \(i : ℕ\) → i < 13203 → memory f i ≡ respond \(memory q\) i$/m)
 })

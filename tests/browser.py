@@ -110,11 +110,12 @@ def exercise(page, url):
         label, paired, title = {
             'rust': ('Native Rust', 'Rust + Lean', 'Native Rust console core'),
             'rattle': ('Rattle · experimental', 'Rattle + Lean', 'Experimental console core'),
-            'proved': ('Rattle ✓', 'Rattle ✓ + Lean', 'Rattle safety proof'),
+            'proved': ('Rattle ✓', 'Rattle ✓ + Lean', 'Rattle frame correctness proof'),
         }[engine]
         expect(page.locator('#verified')).to_have_text(paired if checked else label)
         expect(page.locator('#proof h2')).to_have_text(title)
         if engine == 'proved':
+            expect(page.locator('#proof')).to_contain_text('13,203 reply bytes match its AnTT model')
             expect(page.locator('#proof')).to_contain_text('frame engine terminates without panics')
         expect(page.locator('#proof')).to_contain_text(
             'match Lean byte for byte' if checked else 'without a Lean comparison')

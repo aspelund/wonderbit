@@ -24,8 +24,8 @@ if (engine === 'lean') {
       description: 'AnTT checked a conditional theorem for this executable. Z3 and cvc5 checked 98 paths across 14 loops. This stage0 build uses unproved mode.',
     },
     proved: {
-      label: 'Rattle ✓', paired: 'Rattle ✓ + Lean', title: 'Rattle safety proof',
-      description: 'Rattle checks this Linux executable for memory safety. With sufficient resources, the frame engine terminates without panics. The proof covers the mixer and palette bounds. It does not establish full agreement with Lean or guarantee that stream I/O finishes.',
+      label: 'Rattle ✓', paired: 'Rattle ✓ + Lean', title: 'Rattle frame correctness proof',
+      description: 'Rattle proves that all 13,203 reply bytes match its AnTT model for every input packet. Under the machine and resource assumptions, the frame engine terminates without panics. Stream I/O can still block. Lean uses a separate model.',
     },
   }[engine]
   const label = checked === 'true' ? info.paired : info.label

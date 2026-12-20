@@ -3,12 +3,18 @@ pub mod Cpu
 pub mod Analysis
 pub mod Screen
 pub mod Console
+pub mod Costs
 pub mod Wire
 pub mod Balloon
+pub mod Execution
+pub mod Raster
+pub mod Refinement
+pub from native.List use get_or
 pub from Rattle.checks.specs.Cpu use math
 pub from Rattle.checks.specs.Sound use Mixed
 pub from Rattle.checks.specs.Screen use Painted, Colors
-pub from Rattle.checks.specs.Wire use Response, Status
-pub from native.List use get_or
-pub mod Costs
+pub from Rattle.checks.specs.Wire use Response, Status, Loaded
 pub from Rattle.checks.specs.Costs use estimate
+pub from Rattle.checks.specs.Execution use Executed
+pub from Rattle.checks.specs.Raster use Back, Displayed
+pub from Rattle.checks.specs.Refinement use Exact
